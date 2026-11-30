@@ -529,6 +529,63 @@ class BuildReviewPageTests(unittest.TestCase):
             self.assertIn("已导出待发", int_html)
             self.assertIn('"draftGroups":1,"exportedGroups":1,"sentGroups":0', int_html)
 
+    def test_multipage_evidence_grid_embeds_thumbnails_and_auto_opens(self) -> None:
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ev_dir = root / "evidence"
+            ev_dir.mkdir(parents=True, exist_ok=True)
+            for pno in range(50, 55):
+                (ev_dir / f"p{pno}.png").write_bytes(png_1x1())
+            data_path = root / "multipage.json"
+            data_path.write_text(json.dumps({
+                "schema": "customer-review-input.v1",
+                "projectId": "P-001",
+                "revision": "20261130-1",
+                "company": "甲公司",
+                "issues": [{
+                    "id": "P-001-CUS-003",
+                    "answerId": "P-001-CUS-003.1",
+                    "kind": "fact",
+                    "product": "方案手册",
+                    "title": "销量、出口、资质和照片",
+                    "question": "请确认第 50–54 页哪些内容与照片可以公开使用。",
+                    "originalValues": [],
+                    "sourceName": "方案手册.pdf",
+                    "sourceLocation": "第 50–54 页",
+                    "fields": [{"key": "correct_value", "label": "可公开内容"}],
+                    "choices": [
+                        {"value": "revise", "label": "填写可使用内容", "detail": "说明可用页码", "requiresCorrection": True},
+                        {"value": "pending", "label": "稍后确认", "detail": "暂不确定"},
+                    ],
+                    "evidence": [
+                        {
+                            "caption": f"方案手册.pdf · 第 {pno} 页",
+                            "sourceName": "方案手册.pdf",
+                            "location": f"第 {pno} 页",
+                            "excerpt": f"第 {pno} 页正文摘录",
+                            "imagePath": f"evidence/p{pno}.png",
+                            "highlighted": False,
+                        }
+                        for pno in range(50, 55)
+                    ],
+                }],
+            }, ensure_ascii=False), encoding="utf-8")
+            out_cus = root / "交付客户" / "multi.html"
+            rep_cus = root / "内部交接" / "multi-report.json"
+            ok = subprocess.run([
+                sys.executable, str(BUILDER), "--mode", "customer",
+                "--data", str(data_path), "--output", str(out_cus), "--report", str(rep_cus),
+            ], capture_output=True, text=True, check=False)
+            self.assertEqual(ok.returncode, 0, ok.stderr)
+            report = json.loads(rep_cus.read_text(encoding="utf-8"))
+            self.assertEqual(report["evidenceCount"], 5)
+            html = out_cus.read_text(encoding="utf-8")
+            self.assertNotIn('"imagePath"', html)
+            self.assertEqual(html.count("data:image/png;base64,"), 5)
+            self.assertIn(".evidence-grid", html)
+            self.assertIn("filePreview.open = hasImages || item.evidence.length >= 2;", html)
+
 
 if __name__ == "__main__":
     unittest.main()

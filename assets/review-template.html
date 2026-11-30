@@ -66,6 +66,10 @@
     .web-evidence .source-url { display:block; font-size:12px; margin-top:4px; }
     .evidence-pair { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr)); gap:12px; align-items:start; }
     .evidence-pair .web-evidence { margin-bottom:0; }
+    .evidence-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); gap:12px; align-items:start; }
+    .evidence-grid .web-evidence { margin-bottom:0; }
+    .evidence-grid .image-button img { max-height:260px; object-fit:contain; background:#f4f7f7; }
+    .evidence-grid .web-excerpt { font-size:12.5px; line-height:1.5; max-height:120px; overflow:auto; }
     .web-evidence .source-meta { margin:0 0 10px; padding:0; border:0; }
     .web-excerpt { white-space:pre-wrap; overflow-wrap:anywhere; margin:8px 0 0; line-height:1.55; font-size:14px; }
     .web-excerpt mark { background:#fff0a8; color:inherit; padding:1px 0; }
@@ -596,18 +600,23 @@
         row.append(textElement('dt', label), textElement('dd', value, isPath ? 'source-path' : ''));
         $('source-meta').append(row);
       }
-      $('evidence-images').replaceChildren();
-      $('evidence-images').classList.toggle('evidence-pair',
-        item.evidence.length === 2 && item.evidence.every(evidence => evidence.sourceUrl));
       const hasImages = item.evidence.some(evidence => evidence.image);
       const hasExcerpts = item.evidence.some(evidence => evidence.excerpt);
       const hasHighlights = item.evidence.some(evidence =>
         (evidence.image && evidence.highlighted !== false) || evidence.highlights?.length);
+      $('evidence-title').textContent = hasImages
+        ? '原件页面与摘录（点击图片放大）'
+        : ({usage:'原件资料（按需展开）', replacement:'需要补充的原件位置（按需展开）'}[item.kind] || '原件证据（按需展开）');
+      $('evidence-images').replaceChildren();
+      const isWebPair = item.evidence.length === 2 && item.evidence.every(evidence => evidence.sourceUrl);
+      $('evidence-images').classList.toggle('evidence-pair', isWebPair);
+      $('evidence-images').classList.toggle('evidence-grid', item.evidence.length >= 2 && !isWebPair);
       const filePreview = $('file-preview');
       filePreview.hidden = false;
-      filePreview.open = false;
+      filePreview.open = hasImages || item.evidence.length >= 2;
       filePreview.querySelector('summary').textContent = hasImages
-        ? '查看原件截图与证据（点击展开）' : '查看原件来源与摘录（点击展开）';
+        ? `原件截图与逐页摘录（共 ${item.evidence.length} 项，点击可折叠）`
+        : '查看原件来源与摘录（点击展开）';
       $('evidence-content').hidden = !(hasImages || hasExcerpts || isWebsite);
       $('evidence-hint').textContent = [
         hasHighlights ? '重点已用黄色标出。' : '',
@@ -616,12 +625,14 @@
       $('evidence-hint').hidden = !hasImages && !hasHighlights;
       for (const evidence of item.evidence) {
         let container = $('evidence-images');
-        if (evidence.sourceUrl || evidence.excerpt || (!evidence.image && evidence.location)) {
+        const compactPageCard = item.evidence.length >= 2 && !evidence.sourceUrl
+          && (!evidence.sourceName || evidence.sourceName === item.sourceName);
+        if (evidence.sourceUrl || evidence.excerpt || evidence.image || (!evidence.image && evidence.location)) {
           container = document.createElement('article');
           container.className = 'web-evidence';
           $('evidence-images').append(container);
-          if (wholeFile) {
-            container.append(textElement('p', evidence.location, 'evidence-caption'));
+          if (wholeFile || compactPageCard) {
+            container.append(textElement('p', evidence.location || evidence.caption, 'evidence-caption'));
           } else {
             const source = document.createElement('dl');
             source.className = 'source-meta';
@@ -641,6 +652,24 @@
             container.append(source);
           }
         }
+        const appendImage = () => {
+          if (!evidence.image) return;
+          const figure = document.createElement('figure');
+          const button = document.createElement('button');
+          button.type = 'button'; button.className = 'image-button';
+          button.setAttribute('aria-label', '放大查看 ' + evidence.caption);
+          const image = document.createElement('img');
+          image.src = evidence.image;
+          image.alt = evidence.caption + (evidence.highlighted === false ? '' : '，黄色区域为待确认内容');
+          if (Number.isFinite(evidence.width) && evidence.width > 0) image.width = evidence.width;
+          if (Number.isFinite(evidence.height) && evidence.height > 0) image.height = evidence.height;
+          button.append(image);
+          button.addEventListener('click', () => showImage(evidence, image));
+          figure.append(button);
+          if (!compactPageCard) figure.append(textElement('figcaption', evidence.caption));
+          container.append(figure);
+        };
+        if (compactPageCard) appendImage();
         if (evidence.excerpt) {
           const excerpt = document.createElement('blockquote');
           excerpt.className = 'web-excerpt';
@@ -656,20 +685,7 @@
           }
           container.append(excerpt);
         }
-        if (!evidence.image) continue;
-        const figure = document.createElement('figure');
-        const button = document.createElement('button');
-        button.type = 'button'; button.className = 'image-button';
-        button.setAttribute('aria-label', '放大查看 ' + evidence.caption);
-        const image = document.createElement('img');
-        image.src = evidence.image;
-        image.alt = evidence.caption + (evidence.highlighted === false ? '' : '，黄色区域为待确认内容');
-        if (Number.isFinite(evidence.width) && evidence.width > 0) image.width = evidence.width;
-        if (Number.isFinite(evidence.height) && evidence.height > 0) image.height = evidence.height;
-        button.append(image);
-        button.addEventListener('click', () => showImage(evidence, image));
-        figure.append(button, textElement('figcaption', evidence.caption));
-        container.append(figure);
+        if (!compactPageCard) appendImage();
       }
       $('choices').replaceChildren();
       for (const choice of item.choices) {
