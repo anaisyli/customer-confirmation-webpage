@@ -40,7 +40,7 @@ Each `issues[]` entry contains:
 | `purpose` | optional | One-line explanation of where/why the confirmed answer will be used (e.g. `用于官网产品介绍页`) |
 | `expectedAnswer` | optional | One-line hint of what kind of reply is needed from the customer |
 | `proposedText` | optional | Suggested public wording to confirm on the first screen (e.g. qualification/certificate phrasing) |
-| `listGroup` | optional | `{id, title, description?}`. Issues sharing the same `listGroup.id` (e.g. website cases, documents, videos, images) render on ONE grouped checklist page with a「统一填写空白项」control while keeping every individual `id` / `answerId` separate in JSON & CSV exports (distinct from `linkedAnswers` shared answers). |
+| `listGroup` | optional | `{id, title, description?}`. Issues sharing the same `listGroup.id` (e.g. website cases, whole-file authorizations, videos, images) render on ONE grouped checklist page with a「统一填写空白项」control while keeping every individual `id` / `answerId` separate in JSON & CSV exports (distinct from `linkedAnswers` shared answers). Use `listGroup` only for homogeneous bulk permission checklists — not for specific page-range fact/parameter verification questions or items with conflicting `originalValues`. |
 | `priorReviewRequired` | optional | Internal note only; stripped by `build_review_page.py` and never embedded in the customer HTML |
 
 If a choice needs the customer to provide at least one correction field before the answer counts as complete, set `requiresCorrection: true`. The generic `revise` choice also requires a correction value. Do not set it for a choice such as “choose the Chinese version” when the chosen value is already explicit.
