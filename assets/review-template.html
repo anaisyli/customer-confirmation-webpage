@@ -186,8 +186,17 @@
           <div id="group-rows"></div>
         </div>
         <div class="issue-body" id="single-body">
-          <form id="answer-form" class="answers" novalidate>
+          <section class="evidence" aria-label="原件内容">
+            <p class="section-label" id="evidence-title">原件内容</p>
             <table class="values" id="values-table" aria-labelledby="evidence-title"><tbody id="original-values"></tbody></table>
+            <dl class="source-meta" id="source-meta" aria-label="来源信息"></dl>
+            <div id="evidence-content">
+              <p class="figure-hint" id="evidence-hint">重点已用黄色标出。</p>
+              <div id="evidence-images"></div>
+            </div>
+            <details class="file-preview" id="file-preview" hidden><summary>查看原件片段</summary></details>
+          </section>
+          <form id="answer-form" class="answers" novalidate>
             <fieldset><legend class="section-label">请选择处理方式</legend><div id="choices" class="choices"></div></fieldset>
             <div class="corrections" id="corrections" hidden>
               <p class="section-label">请填写确认后的内容</p><div id="correction-fields"></div>
@@ -200,16 +209,6 @@
             </details>
             <p class="error" id="answer-error" role="alert" hidden></p>
           </form>
-          <section class="evidence" aria-label="原件内容">
-            <p class="section-label" id="evidence-title">原件证据（按需展开）</p>
-            <details class="file-preview" id="file-preview"><summary>查看原件证据</summary>
-              <dl class="source-meta" id="source-meta" aria-label="来源信息"></dl>
-              <div id="evidence-content">
-                <p class="figure-hint" id="evidence-hint">重点已用黄色标出。</p>
-                <div id="evidence-images"></div>
-              </div>
-            </details>
-          </section>
         </div>
         <div class="issue-footer">
           <span id="issue-counter" class="issue-counter"></span>
@@ -573,7 +572,6 @@
       $('proposed-box').hidden = !item.proposedText;
       if (item.proposedText) $('proposed-text').textContent = item.proposedText;
       $('reference').textContent = '事项编号 ' + (item.cusId || item.id);
-      $('evidence-title').textContent = {usage:'原件资料（按需展开）', replacement:'需要补充的原件位置（按需展开）'}[item.kind] || '原件证据（按需展开）';
       $('values-table').hidden = !item.originalValues.length;
       $('original-values').replaceChildren();
       for (const [label, value] of item.originalValues) {
@@ -602,22 +600,22 @@
       }
       const hasImages = item.evidence.some(evidence => evidence.image);
       const hasExcerpts = item.evidence.some(evidence => evidence.excerpt);
+      const hasPreviewContent = hasImages || hasExcerpts;
       const hasHighlights = item.evidence.some(evidence =>
         (evidence.image && evidence.highlighted !== false) || evidence.highlights?.length);
-      $('evidence-title').textContent = hasImages
-        ? '原件页面与摘录（点击图片放大）'
-        : ({usage:'原件资料（按需展开）', replacement:'需要补充的原件位置（按需展开）'}[item.kind] || '原件证据（按需展开）');
+      $('evidence-title').textContent = {usage:'待确认的资料', replacement:'需要补充的原件位置'}[item.kind] || '原件内容';
       $('evidence-images').replaceChildren();
       const isWebPair = item.evidence.length === 2 && item.evidence.every(evidence => evidence.sourceUrl);
       $('evidence-images').classList.toggle('evidence-pair', isWebPair);
       $('evidence-images').classList.toggle('evidence-grid', item.evidence.length >= 2 && !isWebPair);
       const filePreview = $('file-preview');
-      filePreview.hidden = false;
-      filePreview.open = hasImages || item.evidence.length >= 2;
-      filePreview.querySelector('summary').textContent = hasImages
-        ? `原件截图与逐页摘录（共 ${item.evidence.length} 项，点击可折叠）`
-        : '查看原件来源与摘录（点击展开）';
-      $('evidence-content').hidden = !(hasImages || hasExcerpts || isWebsite);
+      filePreview.hidden = !(wholeFile && hasPreviewContent);
+      filePreview.open = false;
+      filePreview.querySelector('summary').textContent = hasImages && item.evidence.every(evidence => evidence.image && !evidence.excerpt)
+        ? '查看原件配图' : '查看原件片段';
+      if (wholeFile && hasPreviewContent) filePreview.append($('evidence-content'));
+      else filePreview.before($('evidence-content'));
+      $('evidence-content').hidden = wholeFile && !hasPreviewContent;
       $('evidence-hint').textContent = [
         hasHighlights ? '重点已用黄色标出。' : '',
         hasImages ? '点击图片可放大查看。' : ''

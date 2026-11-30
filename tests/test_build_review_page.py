@@ -584,7 +584,8 @@ class BuildReviewPageTests(unittest.TestCase):
             self.assertNotIn('"imagePath"', html)
             self.assertEqual(html.count("data:image/png;base64,"), 5)
             self.assertIn(".evidence-grid", html)
-            self.assertIn("filePreview.open = hasImages || item.evidence.length >= 2;", html)
+            self.assertLess(html.index('<section class="evidence"'), html.index('<form id="answer-form"'))
+            self.assertIn("filePreview.before($('evidence-content'));", html)
 
 
 if __name__ == "__main__":
