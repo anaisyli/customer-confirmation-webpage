@@ -625,7 +625,10 @@
         let container = $('evidence-images');
         const compactPageCard = item.evidence.length >= 2 && !evidence.sourceUrl
           && (!evidence.sourceName || evidence.sourceName === item.sourceName);
-        if (evidence.sourceUrl || evidence.excerpt || evidence.image || (!evidence.image && evidence.location)) {
+        const showExcerpt = Boolean(evidence.excerpt) && (
+          !evidence.image || Boolean(evidence.sourceUrl) || Boolean(evidence.highlights && evidence.highlights.length)
+        );
+        if (evidence.sourceUrl || showExcerpt || compactPageCard || (!evidence.image && evidence.location)) {
           container = document.createElement('article');
           container.className = 'web-evidence';
           $('evidence-images').append(container);
@@ -668,7 +671,7 @@
           container.append(figure);
         };
         if (compactPageCard) appendImage();
-        if (evidence.excerpt) {
+        if (showExcerpt) {
           const excerpt = document.createElement('blockquote');
           excerpt.className = 'web-excerpt';
           const highlights = [...(evidence.highlights || [])].sort((a, b) => b.length - a.length);

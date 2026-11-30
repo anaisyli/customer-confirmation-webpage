@@ -586,6 +586,7 @@ class BuildReviewPageTests(unittest.TestCase):
             self.assertIn(".evidence-grid", html)
             self.assertLess(html.index('<section class="evidence"'), html.index('<form id="answer-form"'))
             self.assertIn("filePreview.before($('evidence-content'));", html)
+            self.assertIn("const showExcerpt = Boolean(evidence.excerpt) && (", html)
 
 
 if __name__ == "__main__":
