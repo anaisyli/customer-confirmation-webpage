@@ -277,6 +277,12 @@
         screens.push({ type:'single', id:item.id, title:item.title, product:item.product, item });
       }
     }
+    for (let i = 0; i < screens.length; i++) {
+      if (screens[i].type === 'group' && screens[i].items.length < 2) {
+        const only = screens[i].items[0];
+        screens[i] = { type:'single', id:only.id, title:only.title, product:only.product, item:only };
+      }
+    }
     const screenIndexOfIssue = id => screens.findIndex(s => s.type === 'single' ? s.item.id === id : s.items.some(i => i.id === id));
 
     function textElement(tag, text, className) {
@@ -818,7 +824,8 @@
         const item = data.issues[index];
         const message = answerError(item, answers[item.id]);
         showIssue(index, true);
-        if (item.listGroup) {
+        const scr = screens[screenIndexOfIssue(item.id)];
+        if (scr && scr.type === 'group') {
           const row = Array.from($('group-rows').querySelectorAll('.group-row')).find(entry => entry.dataset.answerId === item.answerId);
           const more = row?.closest('.group-more');
           if (more) more.open = true;

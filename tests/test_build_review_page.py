@@ -588,6 +588,48 @@ class BuildReviewPageTests(unittest.TestCase):
             self.assertIn("filePreview.before($('evidence-content'));", html)
             self.assertIn("const showExcerpt = Boolean(evidence.excerpt) && (", html)
 
+    def test_single_item_list_group_degrades_to_single_card_in_template(self) -> None:
+        with temporary_workspace() as root:
+            data_path = root / "single_group.json"
+            data_path.write_text(json.dumps({
+                "schema": "customer-review-input.v1",
+                "projectId": "P-001",
+                "revision": "20261201-1",
+                "company": "甲公司",
+                "issues": [{
+                    "id": "P-001-CUS-001",
+                    "answerId": "P-001-CUS-001.1",
+                    "kind": "usage",
+                    "product": "资料授权",
+                    "title": "整份宣传稿能否公开使用",
+                    "question": "《产品宣传稿》整份文件能否公开使用？",
+                    "originalValues": [],
+                    "sourceName": "产品宣传稿.docx",
+                    "sourceLocation": "整份文件",
+                    "fields": [{"key": "scope", "label": "允许使用的范围或限制"}],
+                    "choices": [
+                        {"value": "whole", "label": "可以公开使用", "detail": "整份可用", "csvAnswer": "保留"},
+                        {"value": "partial", "label": "仅部分可用", "detail": "注明范围", "requiresCorrection": True},
+                        {"value": "exclude", "label": "不使用", "detail": "整份排除", "csvAnswer": "不用"},
+                    ],
+                    "evidence": [{"caption": "产品宣传稿.docx · 整份文件", "sourceName": "产品宣传稿.docx", "location": "整份文件"}],
+                    "listGroup": {"id": "perm-docs", "title": "资料文件授权清单", "description": "请确认以下文档资料能否公开使用"},
+                }],
+            }, ensure_ascii=False), encoding="utf-8")
+            out_cus = root / "交付客户" / "single.html"
+            rep_cus = root / "内部交接" / "single-report.json"
+            ok = subprocess.run([
+                sys.executable, str(BUILDER), "--mode", "customer",
+                "--data", str(data_path), "--output", str(out_cus), "--report", str(rep_cus),
+            ], capture_output=True, text=True, check=False)
+            self.assertEqual(ok.returncode, 0, ok.stderr)
+            report = json.loads(rep_cus.read_text(encoding="utf-8"))
+            self.assertEqual(report["answerCount"], 1)
+            html = out_cus.read_text(encoding="utf-8")
+            self.assertIn("screens[i].type === 'group' && screens[i].items.length < 2", html)
+            self.assertIn("scr && scr.type === 'group'", html)
+            self.assertNotIn("if (item.listGroup)", html)
+
 
 if __name__ == "__main__":
     unittest.main()
