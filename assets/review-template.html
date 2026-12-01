@@ -115,13 +115,20 @@
     .group-toolbar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:12px 14px; background:#f7faf9; border:1px solid var(--line); border-radius:10px; margin-bottom:14px; }
     .group-toolbar select, .group-toolbar input { padding:7px 10px; border:1px solid #b9caca; border-radius:8px; font:inherit; font-size:13px; background:#fff; }
     .group-row { border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:10px; background:#fff; }
-    .group-row-head { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; align-items:flex-start; }
+    .group-row-head { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; align-items:flex-start; overflow-wrap:anywhere; }
     .group-row-title { font-weight:600; font-size:14px; }
     .group-row-meta { font-size:12px; color:var(--muted); margin-top:2px; }
     .group-row-controls { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:8px; }
     .group-row-controls select, .group-row-controls input { padding:6px 10px; border:1px solid #b9caca; border-radius:8px; font:inherit; font-size:13px; background:#fff; }
     .group-row-controls input { flex:1 1 200px; }
     .group-row details { margin-top:8px; font-size:13px; color:var(--muted); }
+    .group-row details .image-button { max-width:360px; margin-top:8px; }
+    @media (min-width:901px) {
+      .group-row { display:grid; grid-template-columns:minmax(0,1fr) max-content; column-gap:16px; }
+      .group-row-controls { flex-direction:column; align-items:stretch; margin-top:0; }
+      .group-row-controls input { flex:auto; }
+      .group-row details { grid-column:1/-1; }
+    }
     .group-more { margin-top:12px; }
     .group-more > summary { cursor:pointer; font-weight:600; color:var(--green); padding:8px 0; }
     .summary-view { background:#fff; border:1px solid var(--line); border-radius:12px; padding:26px; }
@@ -417,7 +424,7 @@
       const firstChoices = scr.items[0].choices || [];
       const bulkSelect = document.createElement('select');
       bulkSelect.setAttribute('aria-label', '统一填写空白项选项');
-      bulkSelect.append(textElement('option', '选择要统一填给空白项的处理意见…'));
+      bulkSelect.append(textElement('option', '选择统一答复'));
       bulkSelect.options[0].value = '';
       for (const ch of firstChoices) {
         const opt = textElement('option', ch.label);
@@ -426,7 +433,12 @@
       }
       const bulkScope = document.createElement('input');
       bulkScope.type = 'text';
-      bulkScope.placeholder = '统一说明/范围（选填，仅填给空白项）';
+      bulkScope.placeholder = '统一适用范围（选填）';
+      bulkScope.hidden = true;
+      bulkSelect.addEventListener('change', () => {
+        const choice = firstChoices.find(entry => entry.value === bulkSelect.value);
+        bulkScope.hidden = !(choice?.requiresCorrection || choice?.correctionField);
+      });
       const bulkBtn = textElement('button', '统一填写空白项', 'btn');
       bulkBtn.type = 'button';
       bulkBtn.addEventListener('click', () => {
@@ -438,7 +450,7 @@
           if (ans.decision) continue;
           if (!item.choices.some(c => c.value === bulkSelect.value)) continue;
           ans.decision = bulkSelect.value;
-          if (bulkScope.value.trim() && item.fields.length) ans.values[item.fields[0].key] = bulkScope.value.trim();
+          if (!bulkScope.hidden && bulkScope.value.trim() && item.fields.length) ans.values[item.fields[0].key] = bulkScope.value.trim();
           ans.updatedAt = now;
           filled++;
         }
@@ -448,15 +460,20 @@
       });
       toolbar.append(textElement('strong', '批量操作：'), bulkSelect, bulkScope, bulkBtn);
 
-      const renderRow = (item, idx) => {
+      const renderRow = item => {
         const ans = answers[item.id];
         const card = document.createElement('div');
         card.className = 'group-row';
+        card.dataset.answerId = item.answerId;
         const head = document.createElement('div');
         head.className = 'group-row-head';
         const left = document.createElement('div');
-        left.append(textElement('div', (idx + 1) + '. ' + item.title, 'group-row-title'));
-        left.append(textElement('div', [item.cusId || item.id, item.sourceName, item.sourceLocation].filter(Boolean).join(' · '), 'group-row-meta'));
+        left.append(textElement('div', item.title, 'group-row-title'));
+        if (item.question !== item.title) left.append(textElement('div', item.question));
+        const location = item.sourceLocation === item.sourcePath || /^https?:\/\//i.test(item.sourceLocation)
+          ? '' : item.sourceLocation;
+        const source = item.sourceName === item.title ? '' : item.sourceName;
+        left.append(textElement('div', [item.answerId, source, location].filter(Boolean).join(' · '), 'group-row-meta'));
         head.append(left);
         card.append(head);
 
@@ -497,15 +514,18 @@
         card.append(controls);
 
         const det = document.createElement('details');
-        det.append(textElement('summary', '查看原件信息与摘录'));
+        det.append(textElement('summary', '查看原件'));
         if (item.sourcePath) det.append(textElement('p', '初筛包位置：' + item.sourcePath, 'group-row-meta'));
         for (const ev of item.evidence || []) {
+          const evidenceLocation = [ev.location, ev.capturedAt ? '快照 ' + ev.capturedAt : ''].filter(Boolean).join(' · ');
+          if (evidenceLocation) det.append(textElement('p', evidenceLocation, 'group-row-meta'));
           if (ev.sourceUrl) {
             const a = textElement('a', ev.sourceUrl, 'source-url');
             a.href = ev.sourceUrl; a.target = '_blank'; a.rel = 'noopener noreferrer';
             det.append(a);
           }
-          if (ev.excerpt) det.append(textElement('blockquote', ev.excerpt, 'web-excerpt'));
+          if (ev.image) det.append(evidenceImageButton(ev));
+          if (ev.excerpt && !ev.image) det.append(textElement('blockquote', ev.excerpt, 'web-excerpt'));
         }
         card.append(det);
         return card;
@@ -514,12 +534,12 @@
       const rowsEl = $('group-rows');
       rowsEl.replaceChildren();
       const INITIAL_LIMIT = 20;
-      scr.items.slice(0, INITIAL_LIMIT).forEach((item, idx) => rowsEl.append(renderRow(item, idx)));
+      scr.items.slice(0, INITIAL_LIMIT).forEach(item => rowsEl.append(renderRow(item)));
       if (scr.items.length > INITIAL_LIMIT) {
         const more = document.createElement('details');
         more.className = 'group-more';
         more.append(textElement('summary', '展开其余 ' + (scr.items.length - INITIAL_LIMIT) + ' 项（长清单默认折叠）'));
-        scr.items.slice(INITIAL_LIMIT).forEach((item, idx) => more.append(renderRow(item, INITIAL_LIMIT + idx)));
+        scr.items.slice(INITIAL_LIMIT).forEach(item => more.append(renderRow(item)));
         rowsEl.append(more);
       }
 
@@ -571,7 +591,7 @@
       $('purpose-line').textContent = metaParts.join(' · ');
       $('proposed-box').hidden = !item.proposedText;
       if (item.proposedText) $('proposed-text').textContent = item.proposedText;
-      $('reference').textContent = '事项编号 ' + (item.cusId || item.id);
+      $('reference').textContent = '答复编号 ' + item.answerId;
       $('values-table').hidden = !item.originalValues.length;
       $('original-values').replaceChildren();
       for (const [label, value] of item.originalValues) {
@@ -656,17 +676,7 @@
         const appendImage = () => {
           if (!evidence.image) return;
           const figure = document.createElement('figure');
-          const button = document.createElement('button');
-          button.type = 'button'; button.className = 'image-button';
-          button.setAttribute('aria-label', '放大查看 ' + evidence.caption);
-          const image = document.createElement('img');
-          image.src = evidence.image;
-          image.alt = evidence.caption + (evidence.highlighted === false ? '' : '，黄色区域为待确认内容');
-          if (Number.isFinite(evidence.width) && evidence.width > 0) image.width = evidence.width;
-          if (Number.isFinite(evidence.height) && evidence.height > 0) image.height = evidence.height;
-          button.append(image);
-          button.addEventListener('click', () => showImage(evidence, image));
-          figure.append(button);
+          figure.append(evidenceImageButton(evidence));
           if (!compactPageCard) figure.append(textElement('figcaption', evidence.caption));
           container.append(figure);
         };
@@ -724,6 +734,20 @@
       $('mobile-nav').value = screens[currentScreen].id;
       save();
       if (focus) { $('issue-title').focus({preventScroll:true}); $('review-view').scrollIntoView({behavior:'smooth',block:'start'}); }
+    }
+
+    function evidenceImageButton(evidence) {
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'image-button';
+      button.setAttribute('aria-label', '放大查看 ' + evidence.caption);
+      const image = document.createElement('img');
+      image.src = evidence.image;
+      image.alt = evidence.caption + (evidence.highlighted === false ? '' : '，黄色区域为待确认内容');
+      if (Number.isFinite(evidence.width) && evidence.width > 0) image.width = evidence.width;
+      if (Number.isFinite(evidence.height) && evidence.height > 0) image.height = evidence.height;
+      button.append(image);
+      button.addEventListener('click', () => showImage(evidence, image));
+      return button;
     }
 
     function showImage(evidence, thumb) {
@@ -791,8 +815,18 @@
     function validateForExport() {
       const index = data.issues.findIndex(item => answerError(item, answers[item.id]));
       if (index >= 0) {
+        const item = data.issues[index];
+        const message = answerError(item, answers[item.id]);
         showIssue(index, true);
-        $('answer-error').textContent = answerError(data.issues[index], answers[data.issues[index].id]);
+        if (item.listGroup) {
+          const row = Array.from($('group-rows').querySelectorAll('.group-row')).find(entry => entry.dataset.answerId === item.answerId);
+          const more = row?.closest('.group-more');
+          if (more) more.open = true;
+          row?.querySelector('input, select')?.focus();
+          notify(message);
+          return false;
+        }
+        $('answer-error').textContent = message;
         $('answer-error').hidden = false;
         $('corrections').scrollIntoView({behavior:'smooth',block:'center'});
         return false;
@@ -813,6 +847,7 @@
                    applicability:answer.applicability, note:answer.note, updatedAt:answer.updatedAt,
                    answerText:answerText(item, answer), question:item.ledgerQuestion,
                    sourceName:item.sourceName, sourceLocation:item.sourceLocation,
+                   ...(item.csvCategory ? {csvCategory:item.csvCategory} : {}),
                    ...(item.linkedAnswers ? {linkedAnswers:item.linkedAnswers} : {}) };
         })
       };

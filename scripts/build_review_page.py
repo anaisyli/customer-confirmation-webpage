@@ -107,7 +107,7 @@ def load_data(path: Path) -> dict:
                     raise ValueError(f"{where}.sourcePath must stay relative to the screening package")
         if "cusId" in item:
             item["cusId"] = require_string(item["cusId"], "cusId", where)
-        for opt_field in ("purpose", "expectedAnswer", "proposedText"):
+        for opt_field in ("purpose", "expectedAnswer", "proposedText", "csvCategory"):
             if opt_field in item and item[opt_field] is not None:
                 val = optional_string(item[opt_field], opt_field, where)
                 if val:
@@ -399,7 +399,7 @@ def sanitize_public_data(data: dict) -> dict:
         }
         if item.get("sourcePath"):
             entry["sourcePath"] = item["sourcePath"]
-        for opt_field in ("purpose", "expectedAnswer", "proposedText", "listGroup"):
+        for opt_field in ("purpose", "expectedAnswer", "proposedText", "listGroup", "csvCategory"):
             if item.get(opt_field):
                 entry[opt_field] = item[opt_field]
         public["issues"].append(entry)
