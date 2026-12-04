@@ -681,6 +681,65 @@ class BuildReviewPageTests(unittest.TestCase):
             self.assertEqual(report["evidence"][0].get("autoComposited"), "dark")
             self.assertEqual(report["evidence"][1].get("autoComposited"), "light")
 
+    def test_check_vault_detects_drift_and_reports_duplicate_titles(self) -> None:
+        with temporary_workspace() as root:
+            (root / "ev.png").write_bytes(png_1x1())
+            data = valid_data("ev.png")
+            data["issues"] = [
+                {**data["issues"][0], "id": "DEMO-1-CUS-001", "answerId": "DEMO-1-CUS-001.1", "title": "配置冲突核对"},
+                {**data["issues"][0], "id": "DEMO-1-CUS-002", "answerId": "DEMO-1-CUS-002.1", "title": "配置冲突核对"},
+            ]
+            q_json = root / "q.json"
+            q_json.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+            vault_state_dir = root / "vault" / "05_数据与审核" / "70_构建状态"
+            vault_state_dir.mkdir(parents=True)
+            state_path = vault_state_dir / "governance-state.json"
+            state_path.write_text(json.dumps({
+                "items": {
+                    "DEMO-1-CUS-001": {"ledger": "CUS", "status": "exported", "title": "Q1"},
+                    "DEMO-1-CUS-002": {"ledger": "CUS", "status": "closed", "vanished_from": "exported", "title": "Q2"},
+                    "DEMO-1-CUS-003": {"ledger": "CUS", "status": "exported", "title": "遗漏未导出问题"},
+                }
+            }, ensure_ascii=False), encoding="utf-8")
+
+            rep_drift = root / "rep_drift.json"
+            drift = subprocess.run([
+                sys.executable, str(BUILDER), "--mode", "customer",
+                "--data", str(q_json), "--output", str(root / "交付客户" / "drift.html"),
+                "--report", str(rep_drift), "--check-vault", str(root / "vault"),
+            ], capture_output=True, text=True, check=False)
+            self.assertEqual(drift.returncode, 0, drift.stderr)
+            self.assertIn("duplicate issue titles", drift.stderr)
+            self.assertIn("drift detected", drift.stderr)
+            rep = json.loads(rep_drift.read_text(encoding="utf-8"))
+            self.assertEqual(rep["duplicateTitles"], ["配置冲突核对"])
+            self.assertFalse(rep["vaultCheck"]["ok"])
+            self.assertEqual([x["cusId"] for x in rep["vaultCheck"]["closedOrVanished"]], ["DEMO-1-CUS-002"])
+            self.assertEqual([x["cusId"] for x in rep["vaultCheck"]["missingExported"]], ["DEMO-1-CUS-003"])
+
+            # Fix titles and align vault state -> vaultCheck.ok is True and no duplicateTitles.
+            data["issues"][0]["title"] = "尺寸配置口径"
+            data["issues"][1]["title"] = "材质配置口径"
+            q_json.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            state_path.write_text(json.dumps({
+                "items": {
+                    "DEMO-1-CUS-001": {"ledger": "CUS", "status": "exported", "title": "尺寸配置口径"},
+                    "DEMO-1-CUS-002": {"ledger": "CUS", "status": "exported", "title": "材质配置口径"},
+                    "DEMO-1-CUS-003": {"ledger": "CUS", "status": "closed", "title": "已关闭项"},
+                }
+            }, ensure_ascii=False), encoding="utf-8")
+            rep_ok = root / "rep_ok.json"
+            clean = subprocess.run([
+                sys.executable, str(BUILDER), "--mode", "customer",
+                "--data", str(q_json), "--output", str(root / "交付客户" / "ok.html"),
+                "--report", str(rep_ok), "--check-vault", str(root / "vault"),
+            ], capture_output=True, text=True, check=False)
+            self.assertEqual(clean.returncode, 0, clean.stderr)
+            rep2 = json.loads(rep_ok.read_text(encoding="utf-8"))
+            self.assertNotIn("duplicateTitles", rep2)
+            self.assertTrue(rep2["vaultCheck"]["ok"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -51,6 +51,8 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--output", required=True, type=Path, help="Final standalone HTML path")
     result.add_argument("--template", type=Path, help="HTML template; defaults to the template for --mode")
     result.add_argument("--report", type=Path, help="Optional internal build report JSON")
+    result.add_argument("--check-vault", type=Path,
+                        help="Optional KB vault dir, run dir, or governance-state.json to verify CUS alignment")
     return result
 
 
@@ -973,6 +975,80 @@ def sanitize_internal_data(data: dict) -> dict:
     return payload
 
 
+def find_duplicate_titles(data: dict) -> list[str]:
+    """Return issue titles appearing more than once across a customer review payload."""
+    seen: dict[str, int] = {}
+    for item in data.get("issues", []):
+        title = str(item.get("title") or "").strip()
+        if title:
+            seen[title] = seen.get(title, 0) + 1
+    return [title for title, count in seen.items() if count > 1]
+
+
+def resolve_governance_state_path(vault_path: Path) -> Path:
+    candidates = (
+        [vault_path]
+        if vault_path.is_file()
+        else [
+            vault_path / "05_数据与审核" / "70_构建状态" / "governance-state.json",
+            vault_path / "04_知识库构建" / "governance-state.json",
+        ]
+    )
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    raise ValueError(f"Cannot locate governance-state.json under {vault_path}")
+
+
+def extract_cus_base_ids(data: dict) -> list[str]:
+    """Return ordered unique CUS parent IDs referenced by customer-page issues."""
+    ordered: dict[str, None] = {}
+    for item in data.get("issues", []):
+        raw_vals = [item.get("cusId"), item.get("answerId")]
+        for linked in item.get("linkedAnswers", []):
+            raw_vals.append(linked.get("answerId"))
+        for raw in raw_vals:
+            if not isinstance(raw, str) or not raw.strip():
+                continue
+            base = re.sub(r"\.\d+$", "", raw.strip())
+            ordered.setdefault(base, None)
+    return list(ordered)
+
+
+def check_vault_alignment(data: dict, vault_path: Path) -> dict:
+    """Verify webpage CUS IDs match non-closed KB governance-state entries with no missing exported items."""
+    state_path = resolve_governance_state_path(vault_path)
+    state = json.loads(state_path.read_text(encoding="utf-8-sig"))
+    cus_items = {
+        k: v for k, v in (state.get("items") or {}).items()
+        if isinstance(v, dict) and (v.get("ledger") == "CUS" or "-CUS-" in k)
+    }
+    web_cus = extract_cus_base_ids(data)
+    web_set = set(web_cus)
+    closed_or_vanished: list[dict[str, str]] = []
+    for cid in web_cus:
+        entry = cus_items.get(cid)
+        if entry is None:
+            closed_or_vanished.append({"cusId": cid, "status": "missing"})
+        elif entry.get("status") == "closed" or entry.get("vanished_from"):
+            rec = {"cusId": cid, "status": str(entry.get("status") or "")}
+            if entry.get("vanished_from"):
+                rec["vanishedFrom"] = str(entry["vanished_from"])
+            closed_or_vanished.append(rec)
+    missing_exported: list[dict[str, str]] = [
+        {"cusId": cid, "status": str(entry.get("status") or ""), "title": str(entry.get("title") or "")}
+        for cid, entry in sorted(cus_items.items())
+        if entry.get("status") in {"exported", "sent"} and cid not in web_set
+    ]
+    return {
+        "ok": not closed_or_vanished and not missing_exported,
+        "checkedStatePath": str(state_path),
+        "webpageCusCount": len(web_cus),
+        "closedOrVanished": closed_or_vanished,
+        "missingExported": missing_exported,
+    }
+
+
 def main() -> int:
     args = parser().parse_args()
     try:
@@ -981,6 +1057,8 @@ def main() -> int:
         default_template = INTERNAL_TEMPLATE if mode == "internal" else DEFAULT_TEMPLATE
         template_path = (args.template or default_template).resolve(strict=True)
         output = args.output.resolve()
+        duplicate_titles: list[str] = []
+        vault_check: dict | None = None
         if mode == "internal":
             validate_internal_output_path(output)
             data = load_internal_data(data_path)
@@ -988,6 +1066,22 @@ def main() -> int:
             rendered_data = sanitize_internal_data(data)
         else:
             data = load_data(data_path)
+            duplicate_titles = find_duplicate_titles(data)
+            if duplicate_titles:
+                print(
+                    f"Warning: duplicate issue titles in customer page ({', '.join(duplicate_titles)}); "
+                    "give each split sub-question a distinct specific title.",
+                    file=sys.stderr,
+                )
+            if args.check_vault:
+                vault_check = check_vault_alignment(data, args.check_vault.resolve())
+                if not vault_check["ok"]:
+                    print(
+                        "Warning: KB vault CUS alignment drift detected: "
+                        f"closedOrVanished={len(vault_check['closedOrVanished'])}, "
+                        f"missingExported={len(vault_check['missingExported'])}",
+                        file=sys.stderr,
+                    )
             evidence = embed_images(data, data_path)
             rendered_data = sanitize_public_data(data)
         template = template_path.read_text(encoding="utf-8")
@@ -1022,9 +1116,20 @@ def main() -> int:
                     "answerCount": len(all_answer_ids),
                     "answerIds": all_answer_ids,
                 })
+                if duplicate_titles:
+                    report_payload["duplicateTitles"] = duplicate_titles
+                if vault_check is not None:
+                    report_payload["vaultCheck"] = vault_check
             report_path.write_text(json.dumps(report_payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        print(json.dumps({"mode": mode, "output": str(output), "issues": len(data["issues"]),
-                          "evidence": len(evidence), "bytes": output.stat().st_size}, ensure_ascii=False))
+        summary_out: dict = {
+            "mode": mode, "output": str(output), "issues": len(data["issues"]),
+            "evidence": len(evidence), "bytes": output.stat().st_size,
+        }
+        if duplicate_titles:
+            summary_out["duplicateTitles"] = duplicate_titles
+        if vault_check is not None:
+            summary_out["vaultCheck"] = vault_check
+        print(json.dumps(summary_out, ensure_ascii=False))
         return 0
     except (OSError, json.JSONDecodeError, ValueError) as error:
         print(f"Build failed: {error}", file=sys.stderr)

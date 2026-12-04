@@ -24,6 +24,7 @@ Read [README.md](README.md) for the role-based handoff, copy-ready prompts, file
 - **Friendly collaborative tone (never audit interrogation)**: Write customer questions as helpful content-collaboration checks, never compliance interrogation. Never write phrasing such as “可公开依据是什么？若没有可公开的依据，请确认删除该表述” or “请提供统计口径证明”. For strong claims (e.g., 零碳/零甲醛, 首个国家标准, broad capacity ranges), ask politely whether the company still wants to keep that phrasing in public introductions or has a preferred wording, and offer a gentle `proposedText` option when helpful so the customer can reply in one click.
 - **No unnecessary permission questions on customer-supplied brochures or routine own logos**: Routine product brochures, company profiles, and standard own-brand logos proactively provided by the customer do NOT need standalone “can this be used publicly” permission cards unless there is a concrete version/date conflict, third-party IP, or identifiable personal/customer scene.
 - **Verify every `listGroup` entry individually**: Never copy-paste identical `originalValues` or question boilerplate across a `listGroup` without checking each item's filename and ledger note (for example, never stamp “含可辨认出镜人员” onto a video file named `无人物出境`).
+- **Distinct specific titles for split sub-questions**: Whenever multiple sub-questions are split out from one parent CUS, give EVERY issue its own specific, concrete `title` describing that card's exact topic (never repeat the same parent title across 4–5 cards). `build_review_page.py` warns and records `duplicateTitles` when titles collide.
 - Include only questions explicitly approved for customer review. Ask the knowledge specialist when a ledger item is still marked as an internal decision or its customer-facing scope is unclear.
 - Recheck the source document before writing each question. Keep conflicting values side by side; do not infer which one is true. Use short questions and customer-friendly choices, including a way to revise, exclude, or defer when appropriate.
 - When asking whether material, cases, or media may be published, always ask whether it can be 公开使用 (e.g. “这份资料可以公开使用吗？”); never ask “能不能上官网” / “用于官网” or invent publication channels. Offer yes, no and pending. Only ask for a scope when the customer selects partial use or the decision itself needs scope.
@@ -57,8 +58,10 @@ Use `客户确认网页/<项目编号>-<项目名>/` relative to the current mac
      --mode customer `
      --data "$reviewRun\work\questions.json" `
      --output "$reviewRun\交付客户\<项目名>-客户确认页.html" `
-     --report "$reviewRun\内部交接\build-report.json"
+     --report "$reviewRun\内部交接\build-report.json" `
+     --check-vault "<知识库目录或运行目录>"
    ```
+   When building alongside an enterprise knowledge base, pass `--check-vault` so `build-report.json` verifies zero `closedOrVanished` or `missingExported` CUS drift before delivery. After verification, the customer-facing file name may be simplified cleanly (such as `<公司名>-客户确认页.html`) without affecting batch metadata.
 
 3. Open the generated HTML in a local browser and verify all questions, website excerpts or screenshots, highlighted values, response fields, JSON export/import, CSV headers, and desktop/mobile layout. Do not rely on a successful build alone.
 4. Keep customer files separate from internal review materials. Send only the HTML page plus the short message in [README.md](README.md); keep question data, evidence audit, source copies, and test reports internal.
