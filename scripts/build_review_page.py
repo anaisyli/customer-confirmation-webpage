@@ -301,6 +301,87 @@ def image_dimensions(raw: bytes, mime_type: str) -> tuple[int, int] | None:
     return None
 
 
+def _solid_or_transparent_check_and_composite(path: Path, raw: bytes, mime_type: str) -> tuple[bytes, dict]:
+    """Reject solid/blank evidence images (>=32x32) and composite transparent monochrome PNGs onto a contrasting background."""
+    extra: dict[str, object] = {}
+    try:
+        import io
+        from PIL import Image
+    except ImportError:
+        return raw, extra
+
+    try:
+        with Image.open(io.BytesIO(raw)) as opened:
+            img = opened.copy()
+    except Exception:
+        return raw, extra
+
+    w, h = img.size
+    has_alpha = mime_type == "image/png" and (
+        img.mode in ("RGBA", "LA", "PA") or (img.mode == "P" and "transparency" in img.info)
+    )
+    if has_alpha:
+        rgba = img.convert("RGBA")
+        buf = rgba.tobytes()
+        total = w * h
+        step = max(1, total // 5000)
+        transparent = 0
+        vis_lums: list[float] = []
+        for idx in range(0, total, step):
+            off = idx * 4
+            r, g, b, a = buf[off], buf[off + 1], buf[off + 2], buf[off + 3]
+            if a <= 16:
+                transparent += 1
+            else:
+                vis_lums.append(0.299 * r + 0.587 * g + 0.114 * b)
+        if transparent > 0 and not vis_lums and w >= 32 and h >= 32:
+            raise ValueError(f"{path.name}: evidence image is completely transparent/blank")
+        if transparent > 0 and vis_lums:
+            mean_lum = sum(vis_lums) / len(vis_lums)
+            bg_rgb: tuple[int, int, int] | None = None
+            if mean_lum >= 200:
+                bg_rgb = (51, 65, 85)
+                extra["autoComposited"] = "dark"
+            elif mean_lum <= 55:
+                bg_rgb = (238, 242, 246)
+                extra["autoComposited"] = "light"
+            if bg_rgb is not None:
+                bg = Image.new("RGBA", rgba.size, (*bg_rgb, 255))
+                composited = Image.alpha_composite(bg, rgba).convert("RGB")
+                out = io.BytesIO()
+                composited.save(out, format="PNG")
+                raw = out.getvalue()
+                img = composited
+
+    if w >= 32 and h >= 32:
+        rgb = img.convert("RGB")
+        rbuf = rgb.tobytes()
+        total = w * h
+        step = max(1, total // 5000)
+        r_min = g_min = b_min = 255
+        r_max = g_max = b_max = 0
+        for idx in range(0, total, step):
+            off = idx * 3
+            r, g, b = rbuf[off], rbuf[off + 1], rbuf[off + 2]
+            if r < r_min:
+                r_min = r
+            if r > r_max:
+                r_max = r
+            if g < g_min:
+                g_min = g
+            if g > g_max:
+                g_max = g
+            if b < b_min:
+                b_min = b
+            if b > b_max:
+                b_max = b
+        if max(r_max - r_min, g_max - g_min, b_max - b_min) < 8:
+            raise ValueError(
+                f"{path.name}: evidence image appears solid/blank (pixel range < 8); check transparent PNG conversion or crop"
+            )
+    return raw, extra
+
+
 def embed_images(data: dict, data_path: Path) -> list[dict]:
     base_dir = data_path.resolve().parent
     report: list[dict] = []
@@ -321,7 +402,7 @@ def embed_images(data: dict, data_path: Path) -> list[dict]:
             mime_type = mimetypes.guess_type(path.name)[0]
             if mime_type not in ALLOWED_IMAGE_TYPES:
                 raise ValueError(f"Unsupported evidence image type: {path.name}")
-            raw = path.read_bytes()
+            raw, extra_report = _solid_or_transparent_check_and_composite(path, path.read_bytes(), mime_type)
             shot["image"] = f"data:{mime_type};base64,{base64.b64encode(raw).decode('ascii')}"
             dims = image_dimensions(raw, mime_type)
             if dims:
@@ -331,6 +412,7 @@ def embed_images(data: dict, data_path: Path) -> list[dict]:
             report.append({
                 "issueId": item["id"], "caption": shot["caption"],
                 "imageName": path.name, "bytes": len(raw),
+                **extra_report,
                 **{key: shot[key] for key in ("sourceUrl", "location", "capturedAt") if key in shot},
                 "sha256": hashlib.sha256(raw).hexdigest(),
             })
