@@ -10,7 +10,7 @@
 |---|---|---|
 | **给谁用** | 客户（由经办人或专员发送） | 知识库专员（仅内部团队） |
 | **解决什么** | CUS 事实核对、资料/图片公开授权、补交原件 | MAT / ANM / TERM / D / CUS 内部批量分流与决断（如尺寸图归属、词项放行、风险保留、决定哪些转 CUS） |
-| **输出位置** | `交付客户/<项目>-客户确认页.html` | `内部决策/<项目>-内部待办决策页.html`（脚本**禁止**写入 `交付客户/`） |
+| **输出位置** | `<知识库>/05_数据与审核/10_确认网页与反馈/交付客户/<项目>-客户确认页.html` | `<知识库>/05_数据与审核/10_确认网页与反馈/内部决策/<项目>-内部待办决策页.html`（脚本**禁止**写入 `交付客户/`） |
 | **导出文件** | 客户反馈 JSON + 兼容《客户确认表.csv》的 CSV | `governance-decisions.json`（`governance-decisions.v1`） |
 | **怎么回填** | 经办人回收 → 专员核验 → `apply_answers.py --dry-run` 预演后回填 | 专员校验预览 → `governance_state.py collect --dry-run` → 增量重跑 |
 | **安全红线** | 强行剥离内部备注和本地/知识库路径，只留初筛包相对路径 | 顶部固定警示 **「⚠ 内部审核专用 · 严禁发给客户」** |
@@ -129,21 +129,24 @@
 
 ## 四、目录结构与文件用途
 
-所有产物保存在本机 `SEO-Runs` 根目录下的 `客户确认网页/<项目编号>-<项目名>/`（同一项目持续复用）：
+接入企业知识库时，最终网页、回传反馈和交接记录**直接统一保存在知识库的 `05_数据与审核/10_确认网页与反馈/`**（随共享盘知识库一并归档，不用再到处分目录找）；`work/` 里的原始截图标亮图缓存继续留在本机临时运行目录，不塞进知识库（仅在还没有知识库时回退到本机 `客户确认网页/<项目编号>-<项目名>/`）：
 
 ```text
-客户确认网页/<项目编号>-<项目名>/
+<知识库>/05_数据与审核/10_确认网页与反馈/
 ├── 交付客户/                              ← 【唯一可发客户】
-│   └── <项目名>-客户确认页.html
+│   ├── <项目名>-客户确认页.html
+│   └── 客户回传的 JSON / CSV              （留档对照核验）
 ├── 内部决策/                              ← 【仅内部，严禁发客户】
-│   └── <项目名>-内部待办决策页.html
-├── work/                                  ← 【仅内部】输入 JSON 与证据图
-│   ├── questions.json                     （客户版输入：customer-review-input.v1）
-│   ├── internal-review.json               （内部版输入：internal-review-input.v1）
-│   └── evidence/                          （高亮原件截图 / 缩略图）
+│   ├── <项目名>-内部待办决策页.html
+│   └── governance-decisions.json
 └── 内部交接/                              ← 【仅内部】构建报告与归档修订版
     ├── build-report.json                  （客户页输出哈希与证据清单）
     └── internal-build-report.json         （内部页组数、成员数与证据清单）
+
+<本机临时运行目录>/webpage-work/           ← 【仅本机临时】输入 JSON 与证据图缓存
+├── questions.json                         （客户版输入：customer-review-input.v1）
+├── internal-review.json                   （内部版输入：internal-review-input.v1）
+└── evidence/                              （高亮原件截图 / 缩略图）
 ```
 
 > **浏览器导出的结果文件**：
@@ -157,20 +160,20 @@
 无需额外 Python 第三方包；脚本会自动将 PNG / JPEG / WebP / GIF 内嵌为 Base64 并输出哈希报告。数据结构详见 [references/data-schema.md](references/data-schema.md)。**建页后仍须在浏览器中逐项视觉核查。**
 
 ```powershell
-# 在本机的 SEO-Runs 根目录运行
-$reviewRun = Join-Path '.' '客户确认网页/<项目编号>-<项目名>'
+$reviewOut = Join-Path '<知识库目录>' '05_数据与审核\10_确认网页与反馈'
+$reviewWork = '<本机临时运行目录>\webpage-work'
 
 # 1) 构建客户确认页（--mode customer，默认）
 python "<skill-root>\scripts\build_review_page.py" `
   --mode customer `
-  --data "$reviewRun\work\questions.json" `
-  --output "$reviewRun\交付客户\<项目名>-客户确认页.html" `
-  --report "$reviewRun\内部交接\build-report.json"
+  --data "$reviewWork\questions.json" `
+  --output "$reviewOut\交付客户\<项目名>-客户确认页.html" `
+  --report "$reviewOut\内部交接\build-report.json"
 
 # 2) 构建内部待办决策页（--mode internal，禁止输出到 交付客户/）
 python "<skill-root>\scripts\build_review_page.py" `
   --mode internal `
-  --data "$reviewRun\work\internal-review.json" `
-  --output "$reviewRun\内部决策\<项目名>-内部待办决策页.html" `
-  --report "$reviewRun\内部交接\internal-build-report.json"
+  --data "$reviewWork\internal-review.json" `
+  --output "$reviewOut\内部决策\<项目名>-内部待办决策页.html" `
+  --report "$reviewOut\内部交接\internal-build-report.json"
 ```

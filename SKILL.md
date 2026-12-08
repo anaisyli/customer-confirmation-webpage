@@ -15,7 +15,7 @@ Read [README.md](README.md) for the role-based handoff, copy-ready prompts, file
 ## Mode isolation (hard boundary)
 
 - Never mix customer and internal payloads: `build_review_page.py` refuses internal data (`mode: "internal"` / `internal-review-input.v1`) in `customer` mode and refuses customer data in `internal` mode.
-- Never write an internal review page into `交付客户/` (or `customer-delivery` / `to-customer`): `build_review_page.py --mode internal` rejects those output paths. Always put internal pages in `客户确认网页/<项目编号>-<项目名>/内部决策/<项目名>-内部待办决策页.html` alongside the same project's customer review folder.
+- Never write an internal review page into `交付客户/` (or `customer-delivery` / `to-customer`): `build_review_page.py --mode internal` rejects those output paths. Always put internal pages in `<知识库>/05_数据与审核/10_确认网页与反馈/内部决策/<项目名>-内部待办决策页.html` alongside the same project's `交付客户/` folder (or `客户确认网页/<项目编号>-<项目名>/内部决策/` when no vault exists yet).
 - Keep internal review inputs, internal HTML pages, and `governance-decisions.json` strictly internal; only a verified `--mode customer` HTML in `交付客户/` may be sent to a customer.
 
 ## Work boundaries
@@ -44,7 +44,7 @@ Read [README.md](README.md) for the role-based handoff, copy-ready prompts, file
 
 ## Build and verify
 
-Use `客户确认网页/<项目编号>-<项目名>/` relative to the current machine's `SEO-Runs` workspace root for both customer and internal review pages. Resolve the root from the workspace or the supplied root path, and reuse the same project folder for later revisions. Put customer HTML in `交付客户/`, internal governance HTML in `内部决策/`, input JSON and evidence in `work/`, and build reports and archived revisions in `内部交接/`.
+When paired with an enterprise knowledge base, store final deliverables directly inside `<知识库>/05_数据与审核/10_确认网页与反馈/` (`交付客户/` for customer HTML + returned JSON/CSV, `内部决策/` for internal governance HTML + `governance-decisions.json`, and `内部交接/` for build reports and archived revisions), while keeping temporary `work/` inputs and cropped evidence images in a local temp/run directory (such as `<运行目录>/webpage-work/`) so the vault stays compact. Use `客户确认网页/<项目编号>-<项目名>/` under the local workspace only when no knowledge-base vault exists yet.
 
 ### Customer mode (`--mode customer`, default)
 
@@ -52,13 +52,14 @@ Use `客户确认网页/<项目编号>-<项目名>/` relative to the current mac
 2. Build the standalone customer page:
 
    ```powershell
-   # Run from the current machine's SEO-Runs workspace root.
-   $reviewRun = Join-Path '.' '客户确认网页/<项目编号>-<项目名>'
+   # Keep temporary work/ local; put final HTML + build report into the vault's 10_确认网页与反馈/.
+   $reviewOut = Join-Path '<知识库目录>' '05_数据与审核\10_确认网页与反馈'
+   $reviewWork = '<本机临时运行目录>\webpage-work'
    python "<skill-root>\scripts\build_review_page.py" `
      --mode customer `
-     --data "$reviewRun\work\questions.json" `
-     --output "$reviewRun\交付客户\<项目名>-客户确认页.html" `
-     --report "$reviewRun\内部交接\build-report.json" `
+     --data "$reviewWork\questions.json" `
+     --output "$reviewOut\交付客户\<项目名>-客户确认页.html" `
+     --report "$reviewOut\内部交接\build-report.json" `
      --check-vault "<知识库目录或运行目录>"
    ```
    When building alongside an enterprise knowledge base, pass `--check-vault` so `build-report.json` verifies zero `closedOrVanished` or `missingExported` CUS drift before delivery. After verification, the customer-facing file name may be simplified cleanly (such as `<公司名>-客户确认页.html`) without affecting batch metadata.
@@ -78,12 +79,13 @@ Use when the knowledge specialist wants an offline HTML page to review grouped M
 2. Build the standalone internal page (never inside `交付客户/`):
 
    ```powershell
-   $reviewRun = Join-Path '.' '客户确认网页/<项目编号>-<项目名>'
+   $reviewOut = Join-Path '<知识库目录>' '05_数据与审核\10_确认网页与反馈'
+   $reviewWork = '<本机临时运行目录>\webpage-work'
    python "<skill-root>\scripts\build_review_page.py" `
      --mode internal `
-     --data "$reviewRun\work\internal-review.json" `
-     --output "$reviewRun\内部决策\<项目名>-内部待办决策页.html" `
-     --report "$reviewRun\内部交接\internal-build-report.json"
+     --data "$reviewWork\internal-review.json" `
+     --output "$reviewOut\内部决策\<项目名>-内部待办决策页.html" `
+     --report "$reviewOut\内部交接\internal-build-report.json"
    ```
 
 3. Open the generated HTML in a local browser and verify the red/amber `内部审核专用 · 严禁发给客户` banner, KPI dual counts, ledger filters, member checkboxes and image zoom, audit drawers, and `governance-decisions.json` export/import.
