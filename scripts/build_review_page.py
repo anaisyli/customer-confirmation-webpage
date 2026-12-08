@@ -497,7 +497,7 @@ def validate_internal_output_path(output: Path) -> None:
         if part.strip().casefold() in forbidden:
             raise ValueError(
                 f"Internal review page must not be written into a customer delivery folder ({part!r}); "
-                "use an internal folder such as 内部决策/ or 内部交接/"
+                "use an internal folder such as 内部决策/"
             )
 
 

@@ -24,7 +24,7 @@
 ```text
 知识库专员/经办人准备已批准的 CUS 问题与原件
         ↓ 用本 Skill（--mode customer）生成
-交付客户/<项目>-客户确认页.html + 内部交接材料
+交付客户/<项目>-客户确认页.html（构建报告、截图留在本机 webpage-work/）
         ↓ 只把唯一 HTML 发给客户
 客户在浏览器打开 → 选择/填写 → 导出反馈（JSON / CSV）
         ↓ 客户发回经办人 → 转交知识库专员
@@ -129,24 +129,24 @@
 
 ## 四、目录结构与文件用途
 
-接入企业知识库时，最终网页、回传反馈和交接记录**直接统一保存在知识库的 `05_数据与审核/10_确认网页与反馈/`**（随共享盘知识库一并归档，不用再到处分目录找）；`work/` 里的原始截图标亮图缓存继续留在本机临时运行目录，不塞进知识库（仅在还没有知识库时回退到本机 `客户确认网页/<项目编号>-<项目名>/`）：
+接入企业知识库时，**知识库的 `05_数据与审核/10_确认网页与反馈/` 里只放两份正式网页和回传反馈**（随共享盘知识库一并归档）；输入 JSON、证据图、验收截图、构建报告、旧版本都属于过程文件，和筛选、建库的工作文件一样放**本机运行目录的 `webpage-work/`**，不进知识库（仅在还没有知识库时回退到本机 `客户确认网页/<项目编号>-<项目名>/`）：
 
 ```text
 <知识库>/05_数据与审核/10_确认网页与反馈/
 ├── 交付客户/                              ← 【唯一可发客户】
 │   ├── <项目名>-客户确认页.html
 │   └── 客户回传的 JSON / CSV              （留档对照核验）
-├── 内部决策/                              ← 【仅内部，严禁发客户】
-│   ├── <项目名>-内部待办决策页.html
-│   └── governance-decisions.json
-└── 内部交接/                              ← 【仅内部】构建报告与归档修订版
-    ├── build-report.json                  （客户页输出哈希与证据清单）
-    └── internal-build-report.json         （内部页组数、成员数与证据清单）
+└── 内部决策/                              ← 【仅内部，严禁发客户】
+    ├── <项目名>-内部待办决策页.html
+    └── governance-decisions.json
 
-<本机临时运行目录>/webpage-work/           ← 【仅本机临时】输入 JSON 与证据图缓存
+<本机运行目录>/webpage-work/               ← 【仅本机，过程文件，随时可删】
 ├── questions.json                         （客户版输入：customer-review-input.v1）
 ├── internal-review.json                   （内部版输入：internal-review-input.v1）
-└── evidence/                              （高亮原件截图 / 缩略图）
+├── evidence/                              （高亮原件截图 / 缩略图）
+├── reports/                               （build-report.json、internal-build-report.json）
+├── qa/                                    （桌面 / 手机验收截图、浏览器检查结果）
+└── history/                               （被替换的旧版 HTML）
 ```
 
 > **浏览器导出的结果文件**：
@@ -168,12 +168,12 @@ python "<skill-root>\scripts\build_review_page.py" `
   --mode customer `
   --data "$reviewWork\questions.json" `
   --output "$reviewOut\交付客户\<项目名>-客户确认页.html" `
-  --report "$reviewOut\内部交接\build-report.json"
+  --report "$reviewWork\reports\build-report.json"
 
 # 2) 构建内部待办决策页（--mode internal，禁止输出到 交付客户/）
 python "<skill-root>\scripts\build_review_page.py" `
   --mode internal `
   --data "$reviewWork\internal-review.json" `
   --output "$reviewOut\内部决策\<项目名>-内部待办决策页.html" `
-  --report "$reviewOut\内部交接\internal-build-report.json"
+  --report "$reviewWork\reports\internal-build-report.json"
 ```

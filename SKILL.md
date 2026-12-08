@@ -44,7 +44,7 @@ Read [README.md](README.md) for the role-based handoff, copy-ready prompts, file
 
 ## Build and verify
 
-When paired with an enterprise knowledge base, store final deliverables directly inside `<知识库>/05_数据与审核/10_确认网页与反馈/` (`交付客户/` for customer HTML + returned JSON/CSV, `内部决策/` for internal governance HTML + `governance-decisions.json`, and `内部交接/` for build reports and archived revisions), while keeping temporary `work/` inputs and cropped evidence images in a local temp/run directory (such as `<运行目录>/webpage-work/`) so the vault stays compact. Use `客户确认网页/<项目编号>-<项目名>/` under the local workspace only when no knowledge-base vault exists yet.
+When paired with an enterprise knowledge base, the vault's `<知识库>/05_数据与审核/10_确认网页与反馈/` holds ONLY the two final pages and returned feedback: `交付客户/` (customer HTML + returned JSON/CSV) and `内部决策/` (internal governance HTML + `governance-decisions.json`). Everything else is working material and lives in the local run directory under `<运行目录>/webpage-work/` (same place as screening/build work files, never on the shared drive): input JSON, evidence images, `reports/` (build reports), `qa/` (acceptance screenshots and browser-check output), `history/` (superseded HTML revisions). There is no `内部交接/` folder in new vaults. Use `客户确认网页/<项目编号>-<项目名>/` under the local workspace only when no knowledge-base vault exists yet.
 
 ### Customer mode (`--mode customer`, default)
 
@@ -52,14 +52,14 @@ When paired with an enterprise knowledge base, store final deliverables directly
 2. Build the standalone customer page:
 
    ```powershell
-   # Keep temporary work/ local; put final HTML + build report into the vault's 10_确认网页与反馈/.
+   # Final HTML goes into the vault's 10_确认网页与反馈/; build report, screenshots, inputs stay in local webpage-work/.
    $reviewOut = Join-Path '<知识库目录>' '05_数据与审核\10_确认网页与反馈'
    $reviewWork = '<本机临时运行目录>\webpage-work'
    python "<skill-root>\scripts\build_review_page.py" `
      --mode customer `
      --data "$reviewWork\questions.json" `
      --output "$reviewOut\交付客户\<项目名>-客户确认页.html" `
-     --report "$reviewOut\内部交接\build-report.json" `
+     --report "$reviewWork\reports\build-report.json" `
      --check-vault "<知识库目录或运行目录>"
    ```
    When building alongside an enterprise knowledge base, pass `--check-vault` so `build-report.json` verifies zero `closedOrVanished` or `missingExported` CUS drift before delivery. After verification, the customer-facing file name may be simplified cleanly (such as `<公司名>-客户确认页.html`) without affecting batch metadata.
@@ -85,7 +85,7 @@ Use when the knowledge specialist wants an offline HTML page to review grouped M
      --mode internal `
      --data "$reviewWork\internal-review.json" `
      --output "$reviewOut\内部决策\<项目名>-内部待办决策页.html" `
-     --report "$reviewOut\内部交接\internal-build-report.json"
+     --report "$reviewWork\reports\internal-build-report.json"
    ```
 
 3. Open the generated HTML in a local browser and verify the red/amber `内部审核专用 · 严禁发给客户` banner, KPI dual counts, ledger filters, member checkboxes and image zoom, audit drawers, and `governance-decisions.json` export/import.
