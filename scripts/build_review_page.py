@@ -51,6 +51,7 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--output", required=True, type=Path, help="Final standalone HTML path")
     result.add_argument("--template", type=Path, help="HTML template; defaults to the template for --mode")
     result.add_argument("--report", type=Path, help="Optional internal build report JSON")
+    result.add_argument("--review", type=Path, help="Completed internal review JSON from the preview report")
     result.add_argument("--check-vault", type=Path,
                         help="Optional KB vault dir, run dir, or governance-state.json to verify CUS alignment")
     return result
@@ -1049,6 +1050,190 @@ def check_vault_alignment(data: dict, vault_path: Path) -> dict:
     }
 
 
+def customer_checks(data, strict=False):
+    errors = []
+    for q in data["issues"]:
+        def fail(reason):
+            errors.append(f"{q.get('answerId', q.get('id'))} {reason}")
+        shots = q.get("evidence") or []
+        prompt = q.get("question", "")
+        names = [q.get("sourceName", ""), q.get("sourcePath", "")]
+        names.extend(x.get("sourceName", "") for x in shots + (q.get("linkedAnswers") or []))
+        if "行业知识库" in " ".join(str(n or "") for n in names) or q.get("sourceRole") == "shared_industry_kb":
+            fail("内部行业资料不得交付")
+        if q.get("needsEvidence") or any(re.search("请对照原件确认对应条目|具体原件内容请对照原文件核对", e.get("excerpt", "")) for e in shots):
+            fail("缺真实原文或存在占位提示")
+        if "请标出每款的款号" in prompt:
+            fail("通用认款题请退回内部核对")
+        has_image = any(e.get("imagePath") or e.get("image") for e in shots)
+        visual = re.search(r"照片|配图|图片|图中|图示|图\s*\d+|这张图|图内|看图|内嵌图", prompt)
+        replacement = re.search("替换|补发|提供.*脱敏|提供.*无人员|补充.*照片|提供.*新版", prompt)
+        if visual and not has_image and not replacement and not re.search("照片使用授权另有一项|配图另行确认", prompt):
+            fail("认图或配图授权缺实际图片，补图或缩小范围")
+        if q.get("listGroup") and (q.get("kind") != "usage" or q["listGroup"]["id"] == "certificate-renewals"):
+            fail("事实题不得使用普通授权清单")
+        if not strict:
+            continue
+        if re.search("请确认.*(?:品名或款号|请标出每款|款号的图分别对应)", prompt) and not (q.get("publicationReason") or "").strip():
+            fail("须说明具体引用场景及误配影响，否则内部处理")
+        if any(re.match(r"\s*\[示例", e.get("excerpt", "")) for e in shots):
+            fail("示例模板不能代替拟引用原文")
+        if not shots or any(not (e.get("excerpt") or e.get("imagePath") or e.get("image")) for e in shots):
+            if not (replacement and q.get("sourceLocation") not in ("", "整份文件")):
+                fail("请补齐每项原句或截图")
+        if q.get("sourceName") in (prompt, q.get("ledgerQuestion")) or "以哪个为准" in q.get("sourceName", ""):
+            fail("题干不能作文件名")
+        if q.get("kind") == "fact" and q.get("sourceLocation") in ("整份文件", "全文", "") and not all(
+                e.get("location") and e["location"] not in ("全文", "整份文件") for e in shots):
+            fail("事实题缺页码、章节或精确位置")
+        if re.search("以哪个为准|哪个值|哪一个编号|哪个数值|哪种说法|哪一项为准", prompt):
+            if len(shots) < 2 and not any(e.get("imagePath") or e.get("image") or
+                    all(str(v) in e.get("excerpt", "") for _, v in q.get("originalValues", [])) for e in shots):
+                fail("缺少冲突另一方的原文")
+            if not has_image:
+                for _, value in q.get("originalValues", []):
+                    if not any(str(value).rstrip("+") in e.get("excerpt", "") for e in shots):
+                        fail("候选值缺对应原句：" + str(value))
+            if len(q.get("originalValues", [])) < 2 or any("以原件为准" in o["label"] for o in q["choices"]):
+                fail("冲突题需逐值列出依据及直接可选的答案")
+        if any(re.match(r"\s*\[(Skip to content|Cases)\]", e.get("excerpt", ""), re.I) for e in shots):
+            fail("请截取正文，移除导航")
+        if re.search(r"(?:^|[-_/])Blog[-_/]", prompt.replace("《", "/"), re.I) and "案例文字和配图" in prompt:
+            fail("请先核实博客是否为真实客户案例")
+    if errors:
+        raise ValueError("\n".join(errors))
+
+
+def renewal_groups(data):
+    # Opt-in, identical decision schema, per-certificate evidence and answer ID.
+    rows = [q for q in data["issues"] if q.get("certificateRenewal") is True]
+    for q in rows:
+        if (q["kind"] != "fact" or not re.search("证书|认证", q["question"]) or
+                not re.search("续证|换证|续期|新版", q["question"]) or
+                len(q["fields"]) > 1 or q.get("linkedAnswers") or q.get("listGroup") or
+                not q["originalValues"] or not re.search(r"20\d\d", str(q["originalValues"]))):
+            raise ValueError(f"{q['answerId']} 证书续期清单只接受有原有效期的单项续证题")
+    if len(rows) >= 3:
+        if any(q["choices"] != rows[0]["choices"] or q["fields"] != rows[0]["fields"] for q in rows):
+            raise ValueError("证书批量更新须使用相同选项与字段")
+        for q in rows:
+            q["listGroup"] = {"id": "certificate-renewals", "title": "证书更新清单",
+                              "description": "逐项核对原有效期，可统一填写空白项，再单独修改例外。"}
+
+
+def review_receipt(data, public, template, path, release):
+    digest = hashlib.sha256((template + json.dumps(public, sort_keys=True, ensure_ascii=False)
+                             + json.dumps(data, sort_keys=True, ensure_ascii=False)).encode()).hexdigest()
+    receipt = {"contentSha256": digest, "reviewer": "", "items": {k: "" for k in collect_answer_ids(data)}}
+    if not path:
+        if release:
+            raise ValueError("交付前请在工作目录生成预览及 --report，逐题复核后用 --review 提供复核记录")
+        return receipt
+    check = json.loads(path.read_text(encoding="utf-8-sig"))
+    if (not isinstance(check, dict) or check.get("contentSha256") != digest or
+            not isinstance(check.get("reviewer"), str) or not check["reviewer"].strip() or
+            not isinstance(check.get("items"), dict) or set(check["items"]) != set(receipt["items"]) or
+            any(not isinstance(v, str) or not v.strip() for v in check["items"].values())):
+        raise ValueError("复核记录与页面不符，或缺少复核人及逐题提问理由，须重新核对")
+    return check
+
+
+def _page_identity(path):
+    # Read only embedded JSON. Never execute a previous customer page.
+    match = re.search(r'<script\s+id="review-data" type="application/json">(.*?)</script>',
+                      path.read_text(encoding="utf-8-sig"), re.S)
+    if not match:
+        return None
+    try:
+        payload = json.loads(match[1])
+    except ValueError:
+        return None
+    if not isinstance(payload, dict) or payload.get("schema") != "customer-review-input.v1":
+        return None
+    return payload.get("projectId"), re.sub(r"-r\d+$", "", str(payload.get("revision", "")))
+
+
+def _release_customer(output, html, data, data_path, vault):
+    """Archive only known unsent predecessors, after quality and coverage checks."""
+    import tempfile
+    import shutil
+    batch = re.sub(r"-r\d+$", "", data["revision"])
+    previous = data.get("replaces", [])
+    if not isinstance(previous, list) or not all(isinstance(k, str) and k for k in previous):
+        raise ValueError("replaces 必须为旧批次编号数组")
+    old = set(previous)
+    meta = {}
+    if old and not vault:
+        raise ValueError("合并交付须用 --check-vault 指向最新运行目录，核对未发批次")
+    if vault:
+        state = json.loads(resolve_governance_state_path(vault).read_text(encoding="utf-8-sig"))
+        batches = state.get("cus_batches", {})
+        meta = batches.get(batch, {})
+        if not isinstance(meta, dict) or meta.get("status") in {"superseded", "sent", "answered"} or meta.get("sent_at"):
+            raise ValueError("该批次已发送、已答复或被合并，请使用新批次")
+        if old != set(meta.get("replaces", [])) or any(
+                batches.get(k, {}).get("status") != "superseded" or batches[k].get("sent_at") for k in old):
+            raise ValueError("待归档批次与台账不符，请重新导出")
+        if old and any(not cid.startswith(data["projectId"] + "-CUS-") for cid in meta.get("items", [])):
+            raise ValueError("项目编号与合并台账不符")
+        if old and not meta.get("answer_map"):
+            raise ValueError("缺少合并批次回答编号映射")
+        if meta.get("answer_map"):
+            expected = set()
+            for aid, (cid, sid) in meta["answer_map"].items():
+                item = state["items"].get(cid, {})
+                member = item.get("members", {}).get(sid, {})
+                if item.get("status") == "closed" or member.get("status") in {"closed", "risk_retained"}:
+                    continue
+                if item.get("batch") != batch or item.get("status") != "exported" or member.get("status") != "open":
+                    raise ValueError(f"{aid} 已变更或已收到答复，停止合并")
+                expected.add(aid)
+            if expected != set(collect_answer_ids(data)):
+                raise ValueError("交付页回答编号与待发清单不一致，请先同步撤题及台账")
+    if output.exists() and _page_identity(output) not in {(data["projectId"], k) for k in old | {batch}}:
+        raise ValueError("同名文件属于其他批次或无法核验，请为追问页使用独立文件名")
+    targets = [p for p in output.parent.glob("*.html")
+               if p.is_file() and not p.is_symlink() and
+               _page_identity(p) in {(data["projectId"], k) for k in old | {batch}}]
+    if targets and not vault:
+        raise ValueError("替换已存在页面前须用 --check-vault 核对发送状态")
+    if targets and (not meta or meta.get("status") != "exported"):
+        raise ValueError("不能确认同名旧页为待发送状态")
+    backups = {}
+    if targets:
+        if any(p.suffix.lower() in {".csv", ".json"} for p in output.parent.iterdir()):
+            raise ValueError("交付目录存在可能的回传文件，请先核验并登记回复，再归档旧版")
+        base = data_path.parent / "customer-page-history"
+        if any(k.casefold() in FORBIDDEN_INTERNAL_OUTPUT_DIRS for k in base.resolve().parts):
+            raise ValueError("历史页必须存放在交付目录之外的工作区")
+        base.mkdir(parents=True, exist_ok=True)
+        archive = Path(tempfile.mkdtemp(prefix="unsent-", dir=base))
+        for page in targets:
+            backup = archive / page.name
+            shutil.copy2(page, backup)
+            if backup.read_bytes() != page.read_bytes():
+                raise ValueError("归档校验失败，保留旧页面")
+            backups[page] = backup
+    with tempfile.NamedTemporaryFile(dir=output.parent, delete=False, suffix=".tmp") as f:
+        staged = Path(f.name)
+        f.write(html.encode("utf-8"))
+    try:
+        for page, backup in backups.items():
+            if page.read_bytes() != backup.read_bytes():
+                raise ValueError("旧页面已变化，请重新核对")
+            if page != output:
+                page.unlink()
+        staged.replace(output)
+    except Exception:
+        for page, backup in backups.items():
+            if not page.exists():
+                shutil.copy2(backup, page)
+        raise
+    finally:
+        staged.unlink(missing_ok=True)
+    return [str(p) for p in backups.values()]
+
+
 def main() -> int:
     args = parser().parse_args()
     try:
@@ -1066,7 +1251,12 @@ def main() -> int:
             rendered_data = sanitize_internal_data(data)
         else:
             data = load_data(data_path)
+            release = any(part.casefold() in FORBIDDEN_INTERNAL_OUTPUT_DIRS for part in output.parts)
+            customer_checks(data, strict=release or bool(args.review) or data.get("reviewStage") == "draft")
+            renewal_groups(data)
             duplicate_titles = find_duplicate_titles(data)
+            if duplicate_titles and (release or args.review):
+                raise ValueError("请为不同疑点提供具体标题：" + "、".join(duplicate_titles))
             if duplicate_titles:
                 print(
                     f"Warning: duplicate issue titles in customer page ({', '.join(duplicate_titles)}); "
@@ -1075,6 +1265,8 @@ def main() -> int:
                 )
             if args.check_vault:
                 vault_check = check_vault_alignment(data, args.check_vault.resolve())
+                if (release or args.review) and vault_check["closedOrVanished"]:
+                    raise ValueError("存在已关闭或失效的题号，请先同步台账")
                 if not vault_check["ok"]:
                     print(
                         "Warning: KB vault CUS alignment drift detected: "
@@ -1088,9 +1280,21 @@ def main() -> int:
         if template.count(PLACEHOLDER) != 1:
             raise ValueError(f"Template must contain {PLACEHOLDER!r} exactly once")
         encoded = json.dumps(rendered_data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/").replace("<!--", "<\\!--")
-        output.parent.mkdir(parents=True, exist_ok=True)
         html = template.replace(PLACEHOLDER, encoded)
-        output.write_text(html, encoding="utf-8", newline="\n")
+        if mode == "customer":
+            if args.report and any(part.casefold() in FORBIDDEN_INTERNAL_OUTPUT_DIRS for part in args.report.resolve().parts):
+                raise ValueError("内部复核报告不得写入客户交付目录")
+            receipt = review_receipt(data, rendered_data, template, args.review, release)
+            status = "verified" if args.review else "preview"
+            if not args.review:
+                html = html.replace("<body>", '<body><div style="background:#fee2a2;padding:10px;text-align:center">内部预览 · 尚未复核，请勿发送</div>', 1)
+            html = html.replace("<head>", f'<head><meta name="customer-review" content="{status}">', 1)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        archived = []
+        if mode == "customer" and release:
+            archived = _release_customer(output, html, data, data_path, args.check_vault)
+        else:
+            output.write_text(html, encoding="utf-8", newline="\n")
         if args.report:
             report_path = args.report.resolve()
             report_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1111,6 +1315,8 @@ def main() -> int:
                     "summary": data["summary"],
                 })
             else:
+                report_payload.update(review=receipt, reviewStatus=status, archived=archived,
+                                      builderSha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest())
                 all_answer_ids = collect_answer_ids(data)
                 report_payload.update({
                     "answerCount": len(all_answer_ids),

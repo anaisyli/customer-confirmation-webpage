@@ -420,7 +420,7 @@
       $('summary-view').hidden = true;
       $('single-body').hidden = true;
       $('group-view').hidden = false;
-      $('product').textContent = '批量授权清单 · 共 ' + scr.items.length + ' 项';
+      $('product').textContent = (scr.id === 'group:certificate-renewals' ? '证书更新' : '批量授权清单') + ' · 共 ' + scr.items.length + ' 项';
       $('issue-title').textContent = scr.title;
       $('question').textContent = scr.description || '以下同类事项合并在一页展示：可先统一填写空白项，再逐条修改例外。每条均保留独立编号。';
       $('purpose-line').hidden = true;
@@ -481,6 +481,9 @@
           ? '' : item.sourceLocation;
         const source = item.sourceName === item.title ? '' : item.sourceName;
         left.append(textElement('div', [item.answerId, source, location].filter(Boolean).join(' · '), 'group-row-meta'));
+        if (item.listGroup?.id === 'certificate-renewals') {
+          for (const [label, value] of item.originalValues) left.append(textElement('div', label + ' · ' + value));
+        }
         head.append(left);
         card.append(head);
 

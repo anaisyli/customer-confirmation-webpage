@@ -475,7 +475,7 @@ class BuildReviewPageTests(unittest.TestCase):
                     ],
                 ],
             }, ensure_ascii=False), encoding="utf-8")
-            out_cus = root / "交付客户" / "cus.html"
+            out_cus = root / "preview" / "cus.html"
             rep_cus = root / "内部交接" / "cus-report.json"
             ok = subprocess.run([
                 sys.executable, str(BUILDER), "--mode", "customer",
@@ -571,7 +571,7 @@ class BuildReviewPageTests(unittest.TestCase):
                     ],
                 }],
             }, ensure_ascii=False), encoding="utf-8")
-            out_cus = root / "交付客户" / "multi.html"
+            out_cus = root / "preview" / "multi.html"
             rep_cus = root / "内部交接" / "multi-report.json"
             ok = subprocess.run([
                 sys.executable, str(BUILDER), "--mode", "customer",
@@ -619,7 +619,7 @@ class BuildReviewPageTests(unittest.TestCase):
                     for i in (1, 2)
                 ],
             }, ensure_ascii=False), encoding="utf-8")
-            out_cus = root / "交付客户" / "two.html"
+            out_cus = root / "preview" / "two.html"
             rep_cus = root / "内部交接" / "two-report.json"
             ok = subprocess.run([
                 sys.executable, str(BUILDER), "--mode", "customer",
@@ -673,7 +673,7 @@ class BuildReviewPageTests(unittest.TestCase):
             rep_path = root / "内部交接" / "logos-report.json"
             ok = subprocess.run([
                 sys.executable, str(BUILDER), "--mode", "customer",
-                "--data", str(logo_json), "--output", str(root / "交付客户" / "logos.html"),
+                "--data", str(logo_json), "--output", str(root / "preview" / "logos.html"),
                 "--report", str(rep_path),
             ], capture_output=True, text=True, check=False)
             self.assertEqual(ok.returncode, 0, ok.stderr)
@@ -706,7 +706,7 @@ class BuildReviewPageTests(unittest.TestCase):
             rep_drift = root / "rep_drift.json"
             drift = subprocess.run([
                 sys.executable, str(BUILDER), "--mode", "customer",
-                "--data", str(q_json), "--output", str(root / "交付客户" / "drift.html"),
+                "--data", str(q_json), "--output", str(root / "preview" / "drift.html"),
                 "--report", str(rep_drift), "--check-vault", str(root / "vault"),
             ], capture_output=True, text=True, check=False)
             self.assertEqual(drift.returncode, 0, drift.stderr)
@@ -732,7 +732,7 @@ class BuildReviewPageTests(unittest.TestCase):
             rep_ok = root / "rep_ok.json"
             clean = subprocess.run([
                 sys.executable, str(BUILDER), "--mode", "customer",
-                "--data", str(q_json), "--output", str(root / "交付客户" / "ok.html"),
+                "--data", str(q_json), "--output", str(root / "preview" / "ok.html"),
                 "--report", str(rep_ok), "--check-vault", str(root / "vault"),
             ], capture_output=True, text=True, check=False)
             self.assertEqual(clean.returncode, 0, clean.stderr)

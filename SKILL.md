@@ -12,6 +12,18 @@ Create a source-grounded, offline single-file HTML decision page in one of two s
 
 Read [README.md](README.md) for the role-based handoff, copy-ready prompts, file destinations, and what the customer and knowledge specialist each receive. Read [references/data-schema.md](references/data-schema.md) when preparing `questions.json` (`customer-review-input.v1`) or `internal-review.json` (`internal-review-input.v1`). Build either page with `scripts/build_review_page.py`.
 
+## 客户页交付检查
+
+客户确认只保留影响实际对外引用、内部核对仍无法解决的决策。未标款号、装饰图、物流、评价、行业知识库和已能解释的数字差异在内部消化。确需认款时用 publicationReason 记录具体用途和误配后果，并附正确原图。涉及敏感资料时只索取获准的脱敏替换件，提供准确的原件定位，不随页暴露敏感图。
+
+1. 在工作目录准备 questions.json。逐题核对主体、时间、单位、相邻列、每个值的原句、位置和可直接选择的答案。仅同类纯授权使用 listGroup。三张以上仅需更新的证书可设 certificateRenewal 为 true，逐项保留原有效期、相同选项和字段、独立 answerId，程序自动生成专用清单。证书主体、参数冲突仍单独核对。
+2. 先生成本地预览和 preview-report.json。打开预览独立复核每一项的必要性、引用依据、图片清晰度、隐私、选项、台账及导出。如不合格则退回修改并重新预览。不得机械填写复核记录。
+3. 将报告内 review 对象另存为 review.json，保留 contentSha256，reviewer 写实际复核人或复核 Agent 名称，items 中每个回答编号填写具体提问理由和核对结果。再传 --review 生成正式版。脚本验证复核范围和内容指纹，不能替代事实判断。记录仅内部保存，不嵌入客户页。改动数据、图片或模板后须重做复核。
+
+### 同一项目未发送批次合并
+
+正式出页前运行建库端 cus-export --webpage-json，保留新 revision、replaces 和原回答编号。待发合并页统一命名为《项目名-客户确认页.html》，合并后重做证据及问法复核。将 questions.json 与报告置于交付目录之外的本机工作区。正式生成用 --review 和 --check-vault 指向最新复核文件及运行目录。仅归档同项目被替代批次和同批旧版本，历史页保存在输入文件旁 customer-page-history。不同批次、已发送、已回传及无法核验的页面不得覆盖。已发送后出现的新问题使用独立补充或追问页文件名。发送后立即用 cus-sent 登记实际发送批次。
+
 ## Mode isolation (hard boundary)
 
 - Never mix customer and internal payloads: `build_review_page.py` refuses internal data (`mode: "internal"` / `internal-review-input.v1`) in `customer` mode and refuses customer data in `internal` mode.
@@ -56,8 +68,11 @@ When paired with an enterprise knowledge base, the vault's `<知识库>/05_数�
    # Final HTML goes into the vault's 10_确认网页与反馈/; build report, screenshots, inputs stay in local webpage-work/.
    $reviewOut = Join-Path '<知识库目录>' '05_数据与审核\10_确认网页与反馈'
    $reviewWork = '<本机临时运行目录>\webpage-work'
+   python "<skill-root>\scripts\build_review_page.py" --mode customer --data "$reviewWork\questions.json" --output "$reviewWork\preview.html" --report "$reviewWork\preview-report.json"
+   # 完成逐题复核，将报告的 review 对象填写后另存为 review.json。
    python "<skill-root>\scripts\build_review_page.py" `
      --mode customer `
+     --review "$reviewWork\review.json" `
      --data "$reviewWork\questions.json" `
      --output "$reviewOut\交付客户\<项目名>-客户确认页.html" `
      --report "$reviewWork\reports\build-report.json" `

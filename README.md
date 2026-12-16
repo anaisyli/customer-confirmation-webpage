@@ -164,8 +164,11 @@ $reviewOut = Join-Path '<知识库目录>' '05_数据与审核\10_确认网页�
 $reviewWork = '<本机临时运行目录>\webpage-work'
 
 # 1) 构建客户确认页（--mode customer，默认）
+python "<skill-root>\scripts\build_review_page.py" --mode customer --data "$reviewWork\questions.json" --output "$reviewWork\preview.html" --report "$reviewWork\preview-report.json"
+# 完成逐题复核，将报告的 review 对象填写后另存为 review.json。
 python "<skill-root>\scripts\build_review_page.py" `
   --mode customer `
+  --review "$reviewWork\review.json" `
   --data "$reviewWork\questions.json" `
   --output "$reviewOut\交付客户\<项目名>-客户确认页.html" `
   --report "$reviewWork\reports\build-report.json"
@@ -177,3 +180,7 @@ python "<skill-root>\scripts\build_review_page.py" `
   --output "$reviewOut\内部决策\<项目名>-内部待办决策页.html" `
   --report "$reviewWork\reports\internal-build-report.json"
 ```
+
+### 同一项目未发送批次合并
+
+正式出页前运行建库端 cus-export --webpage-json，保留新 revision、replaces 和原回答编号。待发合并页统一命名为《项目名-客户确认页.html》，合并后重做证据及问法复核。将 questions.json 与报告置于交付目录之外的本机工作区。正式生成用 --review 和 --check-vault 指向最新复核文件及运行目录。仅归档同项目被替代批次和同批旧版本，历史页保存在输入文件旁 customer-page-history。不同批次、已发送、已回传及无法核验的页面不得覆盖。已发送后出现的新问题使用独立补充或追问页文件名。发送后立即用 cus-sent 登记实际发送批次。
