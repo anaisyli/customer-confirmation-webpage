@@ -68,6 +68,14 @@ When paired with an enterprise knowledge base, the vault's `<知识库>/05_数�
 4. Keep customer files separate from internal review materials. Send only the HTML page plus the short message in [README.md](README.md); keep question data, evidence audit, source copies, and test reports internal.
 5. When feedback returns, preserve the received file unchanged and return it with the exact HTML revision and any customer-supplied replacement documents to the knowledge specialist. Do not mark the CUS item resolved just because a file arrived.
 
+#### Follow-up / second-round confirmation pages (二轮追问)
+
+When a customer has already returned a first-round feedback file but some CUS items remain open (`已答待核验` / `已发待答` / `待汇总` — e.g., partial answers or "稍后确认"):
+
+- **Never hand-craft an ad-hoc HTML page without CUS IDs or JSON export.** Always build the follow-up page with `scripts/build_review_page.py --mode customer` using a new `batchId` so the customer's reply exports standard `customer-feedback.v1` JSON that `apply_answers.py` can ingest automatically.
+- Include **only** the still-open CUS items (preserving their exact `CUS` IDs and CSV `answerId`s), and briefly summarize any first-round reply or ambiguity in the question context so the customer does not have to re-answer closed items.
+- Write the follow-up HTML into the same `交付客户/` folder with a clear suffix (e.g., `<项目名>-客户确认页-追问.html` or `<项目名>-客户确认页-第2轮.html`) without overwriting the first-round HTML, and pass `--check-vault` so `build-report.json` confirms zero CUS drift.
+
 ### Internal mode (`--mode internal`)
 
 Use when the knowledge specialist wants an offline HTML page to review grouped MAT / ANM / TERM / D / CUS internal decisions (for example, grouped dimension-drawing model confirmations, candidate term batches, table-diff verification, or deciding which items to retain as risk vs. escalate to CUS).
