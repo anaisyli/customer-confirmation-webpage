@@ -776,8 +776,17 @@ def load_internal_data(path: Path) -> dict:
                 "removedText": optional_string(member.get("removedText"), "removedText", m_where),
                 "restoreBenefit": optional_string(member.get("restoreBenefit"), "restoreBenefit", m_where),
                 "suggestion": optional_string(member.get("suggestion"), "suggestion", m_where),
+                "sourcePath": optional_string(member.get("sourcePath"), "sourcePath", m_where),
+                "cleanPath": optional_string(member.get("cleanPath"), "cleanPath", m_where),
                 "selected": selected,
             }
+            for url_key in ("sourceUrl", "cleanUrl"):
+                raw_url = optional_string(member.get(url_key), url_key, m_where)
+                if raw_url:
+                    scheme = urlsplit(raw_url).scheme.lower()
+                    if scheme not in {"file", "http", "https"}:
+                        raise ValueError(f"{m_where}.{url_key} must be a file:// or http(s):// URL")
+                    member_out[url_key] = raw_url
             if "imagePath" in member and member["imagePath"] is not None:
                 member_out["imagePath"] = require_string(member["imagePath"], "imagePath", m_where)
             meta_pairs = _validate_pairs(member.get("meta"), "meta", m_where)

@@ -595,6 +595,44 @@
           if (member.meta && member.meta.length) {
             info.append(textEl('span', member.meta.map(([k, v]) => k + ': ' + v).join(' | '), 'member-detail mono'));
           }
+          if (member.sourcePath || member.cleanPath || member.sourceUrl || member.cleanUrl) {
+            const linksBar = document.createElement('div');
+            linksBar.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin-top:5px;align-items:center;';
+            const addLink = (label, url) => {
+              const a = document.createElement('a');
+              a.textContent = label;
+              a.href = url;
+              a.target = '_blank';
+              a.rel = 'noopener noreferrer';
+              a.style.cssText = 'display:inline-block;padding:2px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface,#fff);color:var(--accent,#1d4ed8);font-size:12px;text-decoration:none;';
+              a.addEventListener('click', ev => ev.stopPropagation());
+              linksBar.append(a);
+            };
+            const addCopy = (label, pathText) => {
+              const b = document.createElement('button');
+              b.type = 'button';
+              b.textContent = label;
+              b.title = pathText;
+              b.style.cssText = 'padding:2px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface,#fff);color:var(--muted,#555);font-size:12px;cursor:pointer;';
+              b.addEventListener('click', ev => {
+                ev.preventDefault(); ev.stopPropagation();
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                  navigator.clipboard.writeText(pathText).then(() => notify('已复制路径：' + pathText)).catch(() => prompt('请复制路径：', pathText));
+                } else {
+                  prompt('请复制路径：', pathText);
+                }
+              });
+              linksBar.append(b);
+            };
+            if (member.sourceUrl) addLink('打开原件', member.sourceUrl);
+            if (member.sourcePath) addCopy('复制原件路径', member.sourcePath);
+            if (member.cleanUrl) addLink('打开净化原文', member.cleanUrl);
+            if (member.cleanPath) addCopy('复制净化路径', member.cleanPath);
+            info.append(linksBar);
+            if (member.sourcePath) {
+              info.append(textEl('span', '原件：' + member.sourcePath, 'member-detail mono'));
+            }
+          }
           if (member.image) {
             const thumbBtn = document.createElement('button');
             thumbBtn.type = 'button';
