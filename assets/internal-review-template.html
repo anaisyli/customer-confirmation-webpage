@@ -1060,7 +1060,13 @@
     }
 
     document.title = '[内部审核] ' + (data.title || '内部待办决策页') + ' · ' + (data.projectId || '');
-    $('banner-meta').textContent = [data.projectId, '修订版 ' + data.revision, data.createdAt].filter(Boolean).join(' · ');
+    $('banner-meta').textContent = [
+      data.projectId,
+      '修订版 ' + data.revision,
+      data.generatedAt ? ('生成于 ' + data.generatedAt) : data.createdAt,
+      data.buildId ? ('build ' + String(data.buildId).slice(0, 12)) : '',
+      data.publishedAt ? ('发布 ' + data.publishedAt) : ''
+    ].filter(Boolean).join(' · ');
     $('brandline').textContent = [data.company, data.projectId, data.createdAt].filter(Boolean).join(' · ');
     $('page-title').textContent = data.title || '内部待办决策页';
     if (data.instructions) $('instructions').textContent = data.instructions;
