@@ -422,6 +422,43 @@ def embed_images(data: dict, data_path: Path) -> list[dict]:
     return report
 
 
+_REDUNDANT_CORRECTION_RE = re.compile(r"调整|修改|补充|更改")
+
+
+def collect_quality_warnings(data: dict) -> list[dict]:
+    """Non-blocking preview warnings for redundant correction choices and mismatched crop aspect ratios."""
+    warnings: list[dict] = []
+    for item in data.get("issues") or []:
+        cid = item.get("answerId") or item.get("id") or ""
+        corr_labels = [
+            str(c.get("label") or "").strip()
+            for c in (item.get("choices") or [])
+            if c.get("requiresCorrection") and _REDUNDANT_CORRECTION_RE.search(str(c.get("label") or ""))
+        ]
+        if len(corr_labels) >= 2:
+            warnings.append({
+                "issueId": cid,
+                "kind": "redundant_correction_choices",
+                "message": f"存在 {len(corr_labels)} 个语义重叠的修改/调整选项（{' / '.join(corr_labels)}），建议合并保留 1 个",
+            })
+        ratios: list[tuple[float, str]] = []
+        for shot in item.get("evidence") or []:
+            w, h = shot.get("width"), shot.get("height")
+            if isinstance(w, (int, float)) and isinstance(h, (int, float)) and w > 0 and h > 0:
+                ratios.append((w / h, str(shot.get("caption") or "")))
+        if len(ratios) >= 2:
+            lo = min(r for r, _ in ratios)
+            hi = max(r for r, _ in ratios)
+            if lo > 0 and (hi / lo) > 2.2:
+                warnings.append({
+                    "issueId": cid,
+                    "kind": "inconsistent_screenshot_aspect",
+                    "ratioSpan": round(hi / lo, 2),
+                    "message": f"同卡多张截图宽高比差距过大（{hi / lo:.2f} 倍），请检查裁切范围是否统一、避免混用小横条与大半页截图",
+                })
+    return warnings
+
+
 def sanitize_public_data(data: dict) -> dict:
     """Return an allowlisted copy of review data so internal notes never reach the customer HTML."""
     public: dict = {
@@ -1291,6 +1328,7 @@ def main() -> int:
                         file=sys.stderr,
                     )
             evidence = embed_images(data, data_path)
+            quality_warnings = collect_quality_warnings(data)
             rendered_data = sanitize_public_data(data)
         template = template_path.read_text(encoding="utf-8")
         if template.count(PLACEHOLDER) != 1:
@@ -1340,6 +1378,8 @@ def main() -> int:
                 })
                 if duplicate_titles:
                     report_payload["duplicateTitles"] = duplicate_titles
+                if quality_warnings:
+                    report_payload["qualityWarnings"] = quality_warnings
                 if vault_check is not None:
                     report_payload["vaultCheck"] = vault_check
             report_path.write_text(json.dumps(report_payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -1349,6 +1389,8 @@ def main() -> int:
         }
         if duplicate_titles:
             summary_out["duplicateTitles"] = duplicate_titles
+        if mode == "customer" and quality_warnings:
+            summary_out["qualityWarnings"] = quality_warnings
         if vault_check is not None:
             summary_out["vaultCheck"] = vault_check
         print(json.dumps(summary_out, ensure_ascii=False))
