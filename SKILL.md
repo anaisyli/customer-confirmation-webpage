@@ -22,8 +22,8 @@ Read [README.md](README.md) for the role-based handoff, copy-ready prompts, file
 
 ### 多版画册确认
 
-只对影响实际引用且内部无法解决的差异提问。用一张总纲卡列各版封面缩略图、文件名、页数与变更，明确具体版本。选项为采用指定版并停用全部旧版、采用指定版但保留旧版独有内容、分市场或系列并存并说明、稍后确认。
-改号并排展示旧版和新版对应页。同页矛盾单独一题，列出冲突原值和更正选项。同一计算口径合并一题，列全型号和页码并附一至两组代表图。截图精裁并用黄色高亮，注明文件和页码。每个独立决定保留回答编号，事实卡不用 listGroup。一般换图和无疑点微调并入摘要。
+只对影响实际引用且内部无法解决的差异提问。用一张总纲卡列各版封面缩略图、文件名、页数、文件日期（注明仅用于区分先后）与变更摘要，明确具体版本。选项为采用指定版并停用全部旧版、采用指定版但保留旧版独有内容、分市场或系列并存并说明、稍后确认。
+改号并排展示旧版和新版对应页；若仅展示代表页（如 A1–A5 顺延为 A2–A6 仅贴 A1/A2），必须在问题和图注中明确写清“以该页为例，其余依次顺延”。同页矛盾单独一题，列出冲突原值和更正选项。同一计算口径合并一题时，列全所有受影响型号与页码，**截图数量与 `sourceLocation` 必须覆盖问题中列出的全部型号（≤ 6 款时逐款附图，不漏款）**。截图精裁并用黄色高亮，注明文件和页码。每个独立决定保留回答编号，事实卡不用 listGroup。一般换图和无疑点微调并入摘要。
 
 ### 同一项目未发送批次合并
 
@@ -32,7 +32,7 @@ Read [README.md](README.md) for the role-based handoff, copy-ready prompts, file
 ## Mode isolation (hard boundary)
 
 - Never mix customer and internal payloads: `build_review_page.py` refuses internal data (`mode: "internal"` / `internal-review-input.v1`) in `customer` mode and refuses customer data in `internal` mode.
-- Never write an internal review page into `交付客户/` (or `customer-delivery` / `to-customer`): `build_review_page.py --mode internal` rejects those output paths. Always put internal pages in `<知识库>/05_数据与审核/10_确认网页与反馈/内部决策/<项目名>-内部待办决策页.html` alongside the same project's `交付客户/` folder (or `客户确认网页/<项目编号>-<项目名>/内部决策/` when no vault exists yet).
+- Never write an internal review page into `交付客户/` (or `customer-delivery` / `to-customer`): `build_review_page.py --mode internal` rejects those output paths. Always put internal pages in `<知识库>/05_数据与审核/10_确认网页与反馈/内部决策/待审决策页.html` (unified filename matching `publish_vault.py`, preventing duplicate internal pages) alongside the same project's `交付客户/` folder (or `客户确认网页/<项目编号>-<项目名>/内部决策/待审决策页.html` when no vault exists yet).
 - Keep internal review inputs, internal HTML pages, and `governance-decisions.json` strictly internal; only a verified `--mode customer` HTML in `交付客户/` may be sent to a customer.
 
 ## Work boundaries
@@ -113,7 +113,7 @@ Use when the knowledge specialist wants an offline HTML page to review grouped M
    python "<skill-root>\scripts\build_review_page.py" `
      --mode internal `
      --data "$reviewWork\internal-review.json" `
-     --output "$reviewOut\内部决策\<项目名>-内部待办决策页.html" `
+     --output "$reviewOut\内部决策\待审决策页.html" `
      --report "$reviewWork\reports\internal-build-report.json"
    ```
 
