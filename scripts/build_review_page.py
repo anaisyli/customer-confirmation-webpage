@@ -1092,7 +1092,11 @@ def check_vault_alignment(data: dict, vault_path: Path) -> dict:
     missing_exported: list[dict[str, str]] = [
         {"cusId": cid, "status": str(entry.get("status") or ""), "title": str(entry.get("title") or "")}
         for cid, entry in sorted(cus_items.items())
-        if entry.get("status") in {"exported", "sent"} and cid not in web_set
+        if entry.get("status") == "exported" and cid not in web_set
+    ]
+    sent_other_batches = [
+        cid for cid, entry in sorted(cus_items.items())
+        if entry.get("status") == "sent" and cid not in web_set
     ]
     return {
         "ok": not closed_or_vanished and not missing_exported,
@@ -1100,6 +1104,7 @@ def check_vault_alignment(data: dict, vault_path: Path) -> dict:
         "webpageCusCount": len(web_cus),
         "closedOrVanished": closed_or_vanished,
         "missingExported": missing_exported,
+        **({"sentOtherBatchesCount": len(sent_other_batches)} if sent_other_batches else {}),
     }
 
 
