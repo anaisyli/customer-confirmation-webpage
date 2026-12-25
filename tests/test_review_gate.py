@@ -93,3 +93,23 @@ class ReviewGate(unittest.TestCase):
             self.assertEqual(target.read_text("utf8"),page("B3"))
             self.assertTrue((folder/"sent.html").exists())
             self.assertTrue((folder/"other.html").exists())
+
+    def test_strict_checks_reject_internal_prefix_jargon_and_raw_html_excerpts(self):
+        base = {
+            "issues": [{
+                "id": "CUS-1",
+                "answerId": "CUS-1.1",
+                "kind": "usage",
+                "title": "《其他-Basket Mesh产品样册》能否进知识库",
+                "question": "《其他-Basket Mesh产品样册》整份文件能否公开使用？",
+                "sourceName": "Basket Mesh产品样册.pdf",
+                "sourceLocation": "整份文件",
+                "evidence": [{"sourceName": "Basket Mesh产品样册.pdf", "location": "第 1 页", "excerpt": "<b>企业简介</b> 内容"}],
+                "choices": [{"value": "whole", "label": "可以公开使用"}],
+            }]
+        }
+        with self.assertRaises(ValueError) as ctx:
+            builder.customer_checks(base, strict=True)
+        msg = str(ctx.exception)
+        self.assertIn("内部目录前缀或内部术语", msg)
+        self.assertIn("HTML 标签", msg)

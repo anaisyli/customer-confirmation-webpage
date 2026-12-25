@@ -1158,6 +1158,10 @@ def customer_checks(data, strict=False):
             fail("请截取正文，移除导航")
         if re.search(r"(?:^|[-_/])Blog[-_/]", prompt.replace("《", "/"), re.I) and "案例文字和配图" in prompt:
             fail("请先核实博客是否为真实客户案例")
+        if re.search(r"《(?:其他|规格书|产品画册|公司介绍|官网|Blog|Category|Download|Service|Tags)-|进知识库|初筛包", f"{q.get('title', '')} {prompt}"):
+            fail("标题或问题含内部目录前缀或内部术语，请改写为面向客户的自然表述")
+        if any(re.search(r"</?(?:b|strong|em|i|u|span|p|sup|sub|br\s*/?)\b[^>]*>", e.get("excerpt", ""), re.I) for e in shots):
+            fail("原文摘录含未清理的 HTML 标签，请清理后再交付")
     if errors:
         raise ValueError("\n".join(errors))
 
@@ -1177,6 +1181,16 @@ def renewal_groups(data):
         for q in rows:
             q["listGroup"] = {"id": "certificate-renewals", "title": "证书更新清单",
                               "description": "逐项核对原有效期，可统一填写空白项，再单独修改例外。"}
+    # Collapse singleton listGroups so a 1-item authorization renders as a standalone card.
+    lg_counts = {}
+    for q in data["issues"]:
+        lg = q.get("listGroup")
+        if isinstance(lg, dict) and lg.get("id"):
+            lg_counts[lg["id"]] = lg_counts.get(lg["id"], 0) + 1
+    for q in data["issues"]:
+        lg = q.get("listGroup")
+        if isinstance(lg, dict) and lg_counts.get(lg.get("id", ""), 0) < 2:
+            q.pop("listGroup", None)
 
 
 def review_receipt(data, public, template, path, release):
