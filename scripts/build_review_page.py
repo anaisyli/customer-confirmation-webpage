@@ -1158,10 +1158,17 @@ def customer_checks(data, strict=False):
             fail("请截取正文，移除导航")
         if re.search(r"(?:^|[-_/])Blog[-_/]", prompt.replace("《", "/"), re.I) and "案例文字和配图" in prompt:
             fail("请先核实博客是否为真实客户案例")
-        if re.search(r"《(?:其他|规格书|产品画册|公司介绍|官网|Blog|Category|Download|Service|Tags)-|进知识库|初筛包", f"{q.get('title', '')} {prompt}"):
-            fail("标题或问题含内部目录前缀或内部术语，请改写为面向客户的自然表述")
+        if re.search(
+            r"《(?:其他|规格书|产品画册|公司介绍|官网页面|官网|报价单|产品表|内部资料|Blog|Category|Download|Service|Tags)-"
+            r"|《[0-9a-f]{6,10}》|进知识库|初筛包|禁止直接当成|自有规格|来源层|整理页|台账",
+            f"{q.get('title', '')} {prompt}",
+            re.I,
+        ):
+            fail("标题或问题含系统哈希编号、内部目录前缀或内部术语，请改写为面向客户的自然表述")
         if any(re.search(r"</?(?:b|strong|em|i|u|span|p|sup|sub|br\s*/?)\b[^>]*>", e.get("excerpt", ""), re.I) for e in shots):
             fail("原文摘录含未清理的 HTML 标签，请清理后再交付")
+        if any(re.search(r"(?:\|\s*){3,}", e.get("excerpt", "")) for e in shots):
+            fail("原文摘录含连续空表格分隔符，请清理后再交付")
     if errors:
         raise ValueError("\n".join(errors))
 

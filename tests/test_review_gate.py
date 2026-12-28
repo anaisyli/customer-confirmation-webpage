@@ -113,3 +113,23 @@ class ReviewGate(unittest.TestCase):
         msg = str(ctx.exception)
         self.assertIn("内部目录前缀或内部术语", msg)
         self.assertIn("HTML 标签", msg)
+
+    def test_strict_checks_reject_anon_hash_audit_jargon_and_empty_table_pipes(self):
+        base = {
+            "issues": [{
+                "id": "CUS-2",
+                "answerId": "CUS-2.1",
+                "kind": "usage",
+                "title": "《b25832》能否对外公开使用",
+                "question": "确认是否为客户项目需求书，禁止直接当成自有规格。",
+                "sourceName": "Optical Tester.xlsx",
+                "sourceLocation": "整份文件",
+                "evidence": [{"sourceName": "Optical Tester.xlsx", "location": "整份文件", "excerpt": "表头 | | | | | 内容"}],
+                "choices": [{"value": "whole", "label": "可以公开使用"}],
+            }]
+        }
+        with self.assertRaises(ValueError) as ctx:
+            builder.customer_checks(base, strict=True)
+        msg = str(ctx.exception)
+        self.assertIn("系统哈希编号", msg)
+        self.assertIn("空表格分隔符", msg)
